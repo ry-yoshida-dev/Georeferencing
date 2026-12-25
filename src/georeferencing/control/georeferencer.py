@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import numpy.typing as npt
@@ -158,9 +158,10 @@ class ControlPointGeoreferencer:
         triangulated = self.triangulator.triangulate(
             cameras, observations, control.count
         )
-        return self.georeference(
+        result = self.georeference(
             control, triangulated.points, triangulated.is_valid, frame
         )
+        return replace(result, triangulated=triangulated)
 
     @staticmethod
     def _east_north_up_errors(

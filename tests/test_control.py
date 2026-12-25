@@ -39,6 +39,15 @@ def test_exact_observations_recover_the_georeference() -> None:
     assert result.report.check.names == ("GCP6", "GCP7")
     np.testing.assert_allclose(result.report.control.errors, 0.0, atol=1e-5)
     np.testing.assert_allclose(result.report.check.errors, 0.0, atol=1e-5)
+    assert result.triangulated is not None
+    assert bool(result.triangulated.is_valid.all())
+    direct = ControlPointGeoreferencer().georeference(
+        scene.control,
+        result.triangulated.points,
+        result.triangulated.is_valid,
+        scene.frame,
+    )
+    assert direct.triangulated is None
     model_points = scene.truth.inverse.apply(scene.local_points)
     world = result.georeference.to_world(model_points, scene.control.spatial_reference)
     np.testing.assert_allclose(world, scene.control.coordinates, atol=1e-5)
