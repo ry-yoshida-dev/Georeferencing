@@ -22,6 +22,11 @@ class PointResiduals:
         Label of each point, N entries.
     errors : Float64Array
         East, north, and up errors in meters, shape (N, 3).
+    predicted_sigma : Float64Array
+        Standard deviations east, north, and up in meters that the fit predicts for
+        each estimated position from the stated accuracy of its measurements, shape
+        (N, 3), NaN when the fit leaves them undetermined. Multiply by the square
+        root of the variance factor of the fit for those its residuals support.
     is_horizontal_measured : BoolArray
         Whether each horizontal position was surveyed, shape (N,); the east and
         north errors of the others are meaningless.
@@ -40,6 +45,7 @@ class PointResiduals:
 
     names: tuple[str, ...]
     errors: Float64Array
+    predicted_sigma: Float64Array
     is_horizontal_measured: BoolArray
     is_height_measured: BoolArray
     is_inlier: BoolArray
@@ -50,6 +56,11 @@ class PointResiduals:
         if self.errors.shape != (count, 3):
             raise ValueError(
                 f"errors must have shape ({count}, 3), got {self.errors.shape}"
+            )
+        if self.predicted_sigma.shape != (count, 3):
+            raise ValueError(
+                f"predicted_sigma must have shape ({count}, 3), "
+                + f"got {self.predicted_sigma.shape}"
             )
         masks = (self.is_horizontal_measured, self.is_height_measured, self.is_inlier)
         if any(mask.shape != (count,) for mask in masks):

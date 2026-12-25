@@ -273,3 +273,39 @@ class GeodeticMeasurements:
         return (
             np.swapaxes(rotations, 1, 2) @ (estimated - measured)[:, :, np.newaxis]
         )[:, :, 0]
+
+    def east_north_up_sigmas(
+        self, frame: LocalTangentPlane, covariances: Float64Array | None
+    ) -> Float64Array:
+        """
+        Return standard deviations of estimated positions in the axes of each measurement.
+
+        Parameters
+        ----------
+        frame : LocalTangentPlane
+            The plane the covariances are expressed in.
+        covariances : Float64Array | None
+            Covariances of the estimated positions in local coordinates, shape
+            (N, 3, 3), or ``None`` when they are unknown.
+
+        Returns
+        -------
+        Float64Array
+            Standard deviations east, north, and up at each measured place in
+            meters, shape (N, 3); NaN when the covariances are unknown.
+
+        Raises
+        ------
+        ValueError
+            If ``covariances`` is not of shape (N, 3, 3).
+        """
+        if covariances is None:
+            return np.full((self.count, 3), np.nan)
+        if covariances.shape != (self.count, 3, 3):
+            raise ValueError(
+                f"covariances must have shape ({self.count}, 3, 3), "
+                + f"got {covariances.shape}"
+            )
+        rotations = frame.east_north_up_rotations(self.position.coordinates)
+        local = np.swapaxes(rotations, 1, 2) @ covariances @ rotations
+        return np.sqrt(np.maximum(np.diagonal(local, axis1=1, axis2=2), 0.0))

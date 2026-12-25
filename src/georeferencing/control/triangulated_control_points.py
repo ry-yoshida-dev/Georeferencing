@@ -22,9 +22,14 @@ class TriangulatedControlPoints:
     reprojection_errors : Float64Array
         Distance in pixels between each observation and its reprojected point,
         shape (O,), NaN where the point or the projection is invalid.
+    point_reprojection_errors : Float64Array
+        Root mean square of the valid reprojection errors of each point in pixels,
+        the error of a marker as photogrammetry software lists it, shape (N,), NaN
+        for a point without one.
     """
 
     points: Float64Array
     is_valid: BoolArray
     triangulation_angles: Float64Array
     reprojection_errors: Float64Array
+    point_reprojection_errors: Float64Array

@@ -107,9 +107,17 @@ class ControlPointTriangulator:
         )
         errors = np.linalg.norm(projected.pixels[:, 0] - observations.pixels, axis=1)
         is_error_valid = projected.is_valid[:, 0] & is_valid[observations.point_indices]
+        valid_indices = observations.point_indices[is_error_valid]
+        counts = np.bincount(valid_indices, minlength=point_count)
+        squares = np.bincount(
+            valid_indices, weights=errors[is_error_valid] ** 2, minlength=point_count
+        )
         return TriangulatedControlPoints(
             points=points,
             is_valid=is_valid,
             triangulation_angles=angles,
             reprojection_errors=np.where(is_error_valid, errors, np.nan),
+            point_reprojection_errors=np.where(
+                counts > 0, np.sqrt(squares / np.maximum(counts, 1)), np.nan
+            ),
         )

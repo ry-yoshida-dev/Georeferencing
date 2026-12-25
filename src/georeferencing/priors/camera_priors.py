@@ -121,7 +121,10 @@ class CameraPriors[M: CameraModel, S: SingleRotation]:
         return result
 
     def residuals(
-        self, georeference: Georeference, is_inlier: BoolArray
+        self,
+        georeference: Georeference,
+        alignment: AlignmentResult,
+        is_inlier: BoolArray,
     ) -> PointResiduals:
         """
         Return the errors of the georeferenced antennas against their priors.
@@ -130,6 +133,8 @@ class CameraPriors[M: CameraModel, S: SingleRotation]:
         ----------
         georeference : Georeference
             The fitted placement of the reconstruction.
+        alignment : AlignmentResult
+            The fit of the georeference, whose precision is carried to the antennas.
         is_inlier : BoolArray
             Whether each prior agrees with the fit, shape (K,).
 
@@ -145,12 +150,14 @@ class CameraPriors[M: CameraModel, S: SingleRotation]:
             If ``is_inlier`` is misshapen or the georeference is on another datum.
         """
         measurements = self.priors.measurements
-        estimated = georeference.to_local(
-            self.antenna_points(georeference.similarity.scale)
-        )
+        antennas = self.antenna_points(georeference.similarity.scale)
+        estimated = georeference.to_local(antennas)
         return PointResiduals(
             names=tuple(np.char.mod("%d", self.priors.image_indices)),
             errors=measurements.east_north_up_errors(georeference.frame, estimated),
+            predicted_sigma=measurements.east_north_up_sigmas(
+                georeference.frame, alignment.point_covariances(antennas)
+            ),
             is_horizontal_measured=measurements.is_horizontal_measured,
             is_height_measured=measurements.is_height_measured,
             is_inlier=is_inlier,

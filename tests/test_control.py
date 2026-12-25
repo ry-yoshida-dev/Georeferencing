@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 import pytest
+from array_type import Float64Array
 from geo_coordinate import GeoCoordinate, GeodeticCrs, LocalTangentPlane
 from multi_view_geometry import (
     AlignmentConstraints,
@@ -192,7 +193,12 @@ def test_statistics_summarize_errors() -> None:
     assert statistics.horizontal_maximum == pytest.approx(0.05)
     assert statistics.height_count == 2
     empty = np.zeros(0, dtype=np.bool_)
-    assert PointResiduals((), np.zeros((0, 3)), empty, empty, empty).statistics is None
+    assert (
+        PointResiduals(
+            (), np.zeros((0, 3)), np.zeros((0, 3)), empty, empty, empty
+        ).statistics
+        is None
+    )
     with pytest.raises(ValueError, match="shape"):
         _ = ResidualStatistics.from_errors(np.zeros((0, 3)))
 
@@ -270,6 +276,7 @@ def test_statistics_leave_out_unsurveyed_heights_and_outliers() -> None:
     residuals = PointResiduals(
         ("A", "B", "C"),
         errors,
+        np.full((3, 3), np.nan),
         np.ones(3, dtype=np.bool_),
         is_height_measured,
         np.array([True, True, False]),
@@ -411,3 +418,26 @@ def test_a_measurement_needs_some_accuracy() -> None:
             np.full(8, np.inf),
             scene.control.is_check_point,
         )
+
+
+def test_reports_predict_the_precision_of_each_point() -> None:
+    scene = ControlScene.generate(
+        survey_sigma=0.02, pixel_sigma=0.3, is_check_point=CHECK
+    )
+    result = ControlPointGeoreferencer().georeference_observations(
+        scene.control, scene.model_cameras, scene.observations, scene.frame
+    )
+    check = result.report.check
+    assert bool(np.all(np.isfinite(check.predicted_sigma)))
+    # Six control points of 2 cm leave the transformed points a few centimeters.
+    assert bool(np.all(np.less(check.predicted_sigma, 0.05)))
+    assert bool(np.all(np.greater(check.predicted_sigma, 0.002)))
+    triangulated = result.triangulated
+    assert triangulated is not None
+    first: Float64Array = triangulated.reprojection_errors[
+        np.equal(scene.observations.point_indices, 0)
+    ]
+    np.testing.assert_allclose(
+        triangulated.point_reprojection_errors[:1], [math.sqrt(np.mean(first**2))]
+    )
+    assert bool(np.all(np.less(triangulated.point_reprojection_errors, 1.0)))

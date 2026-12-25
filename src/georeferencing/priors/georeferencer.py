@@ -70,5 +70,5 @@ class PositionPriorGeoreferencer:
         return PositionPriorGeoreference(
             georeference,
             alignment,
-            camera_priors.residuals(georeference, alignment.is_inlier),
+            camera_priors.residuals(georeference, alignment, alignment.is_inlier),
         )

@@ -101,9 +101,12 @@ class ControlPointGeoreferencer:
             else camera_priors.align(self.aligner, frame, pairs)
         )
         georeference = Georeference(frame, alignment.similarity)
+        known_points = np.where(is_known[:, np.newaxis], points, 0.0)
         errors = measurements.east_north_up_errors(
-            frame,
-            georeference.to_local(np.where(is_known[:, np.newaxis], points, 0.0)),
+            frame, georeference.to_local(known_points)
+        )
+        sigmas = measurements.east_north_up_sigmas(
+            frame, alignment.point_covariances(known_points)
         )
         is_inlier = np.ones(control.count, dtype=np.bool_)
         is_inlier[control_indices] = alignment.is_inlier[: len(control_indices)]
@@ -112,6 +115,7 @@ class ControlPointGeoreferencer:
                 control,
                 measurements,
                 errors,
+                sigmas,
                 is_inlier,
                 is_known & ~control.is_check_point,
             ),
@@ -119,13 +123,14 @@ class ControlPointGeoreferencer:
                 control,
                 measurements,
                 errors,
+                sigmas,
                 is_inlier,
                 is_known & control.is_check_point,
             ),
             cameras=None
             if camera_priors is None
             else camera_priors.residuals(
-                georeference, alignment.is_inlier[len(control_indices) :]
+                georeference, alignment, alignment.is_inlier[len(control_indices) :]
             ),
         )
         return ControlPointGeoreference(
@@ -182,6 +187,7 @@ class ControlPointGeoreferencer:
         control: ControlPoints,
         measurements: GeodeticMeasurements,
         errors: Float64Array,
+        sigmas: Float64Array,
         is_inlier: BoolArray,
         is_selected: BoolArray,
     ) -> PointResiduals:
@@ -190,6 +196,7 @@ class ControlPointGeoreferencer:
         return PointResiduals(
             names=tuple(control.names[index] for index in indices.tolist()),
             errors=errors[indices],
+            predicted_sigma=sigmas[indices],
             is_horizontal_measured=measurements.is_horizontal_measured[indices],
             is_height_measured=measurements.is_height_measured[indices],
             is_inlier=is_inlier[indices],
