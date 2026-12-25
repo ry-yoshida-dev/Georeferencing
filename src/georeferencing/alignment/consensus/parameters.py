@@ -38,8 +38,10 @@ class RobustAlignmentParameters:
         How far a pair lies from a candidate.
     threshold : float, default 3.0
         Largest residual of an inlier: standard deviations for the Mahalanobis
-        residual (3 is the 99 % quantile of nothing but a 1D error and keeps about
-        97 % of 3D Gaussian inliers), target units for the Euclidean one.
+        residual, target units for the Euclidean one. Three standard deviations
+        keep 99.73 % of a 1D Gaussian error but only about 97.1 % of a 3D one,
+        since the squared Mahalanobis length of a 3D error follows χ² with three
+        degrees of freedom (P(χ²₃ ≤ 9) ≈ 0.971).
     sampling : ConsensusSampling, default ConsensusSampling.UNIFORM
         Which pairs form the minimal samples.
     termination : TerminationCriterion, default confidence 0.9999, 10,000 iterations
