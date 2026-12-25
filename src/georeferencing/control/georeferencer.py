@@ -7,9 +7,9 @@ import numpy.typing as npt
 from array_type import BoolArray, Float64Array
 from camera_parameter import BatchCameraParameter, CameraModel
 from geo_coordinate import GeoCoordinates, LocalTangentPlane
+from multi_view_geometry import SimilarityAligner
 from rotation import SingleRotation
 
-from ..alignment import PointCorrespondences, SimilarityAligner
 from ..georeference import Georeference
 from .accuracy_report import AccuracyReport
 from .observations import ControlPointObservations
@@ -87,9 +87,7 @@ class ControlPointGeoreferencer:
         local = measurements.to_local(frame)
         control_indices = np.flatnonzero(is_known & ~control.is_check_point)
         alignment = self.aligner.align(
-            PointCorrespondences.from_local_positions(
-                points[control_indices], local.subset(control_indices)
-            )
+            local.subset(control_indices).paired_with(points[control_indices])
         )
         georeference = Georeference(frame, alignment.similarity)
         errors = self._east_north_up_errors(

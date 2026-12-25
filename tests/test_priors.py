@@ -9,23 +9,21 @@ from geo_coordinate import (
     GeodeticPosition,
     LocalTangentPlane,
 )
+from multi_view_geometry import SimilarityAligner, SimilarityMethod
 
 from georeferencing import (
-    ClosedFormSimilaritySolver,
     ConstantGeoidUndulation,
     ExifPositionReader,
     GeodeticMeasurements,
     GpsMeasureMode,
     GpsUncertainty,
-    PointCorrespondences,
     PositioningErrorConvention,
     PositionPriors,
-    SimilarityAligner,
     VerticalReference,
 )
 
 from .exif_images import ExifImage
-from .similarity_scene import SimilarityScene
+from .random_similarity import RandomSimilarity
 
 GEOID = VerticalReference.orthometric(
     ConstantGeoidUndulation(36.7, GeodeticCrs.JGD2011)
@@ -146,11 +144,11 @@ def test_gps_priors_georeference_a_reconstruction() -> None:
     priors = PositionPriors(
         np.arange(40), GeodeticMeasurements(noisy, horizontal, vertical)
     )
-    truth = SimilarityScene.generate(3, seed=2).truth
+    truth = RandomSimilarity(2).similarity
     model_centers = truth.inverse.apply(centers)
     local = priors.to_local(priors.tangent_frame())
     estimate_frame = priors.tangent_frame()
-    correspondences = PointCorrespondences.from_local_positions(model_centers, local)
+    correspondences = local.paired_with(model_centers)
     truth_points = frame.local_to_earth_centered(centers).points
     errors = estimate_frame.local_to_earth_centered(
         SimilarityAligner().align(correspondences).similarity.apply(model_centers)
@@ -158,9 +156,9 @@ def test_gps_priors_georeference_a_reconstruction() -> None:
     # The noise of 40 fixes of 1 to 4 m leaves about 1.5 m; the bogus heights none,
     # in the closed form too, which gives them no weight.
     assert float(np.linalg.norm(errors - truth_points)) / math.sqrt(40.0) < 2.5
-    closed_form = SimilarityAligner(solver=ClosedFormSimilaritySolver()).align(
-        correspondences
-    )
+    closed_form = SimilarityAligner(
+        estimator=SimilarityMethod.CLOSED_FORM.build()
+    ).align(correspondences)
     errors = estimate_frame.local_to_earth_centered(
         closed_form.similarity.apply(model_centers)
     ).points

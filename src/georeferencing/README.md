@@ -8,7 +8,6 @@ Georeferencing of 3D reconstructions: the metric frames in which they are placed
 
 | Component | Description |
 |---|---|
-| [alignment/](alignment/README.md) | Similarity transforms between point sets under constraints |
 | [control/](control/README.md) | Ground control and check points, their triangulation, the georeference fitted to them, and its accuracy |
 | [frames/](frames/README.md) | Measured positions with their accuracy, moved into local tangent planes |
 | [priors/](priors/README.md) | Camera position priors from Exif GPS with per-image accuracy |

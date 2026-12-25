@@ -20,18 +20,18 @@ from geo_coordinate import (
     LocalTangentPlane,
 )
 from handedness_rotation import SingleHandedRotation
+from multi_view_geometry import Similarity
 from rotation import RotationMatrices, RotationMatrix
 
 from georeferencing import (
     ConstantGeoidUndulation,
     ControlPointObservations,
     ControlPoints,
-    Similarity,
     SpatialReference,
     VerticalReference,
 )
 
-from .similarity_scene import SimilarityScene
+from .random_similarity import RandomSimilarity
 
 NADIR = np.array([[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]])
 
@@ -93,7 +93,7 @@ class ControlScene:
         image_indices, point_indices = np.nonzero(projected.is_valid)
         pixels = projected.pixels[image_indices, point_indices]
         pixels = pixels + generator.normal(scale=pixel_sigma, size=pixels.shape)
-        truth = SimilarityScene.generate(3, seed=seed + 1).truth
+        truth = RandomSimilarity(seed + 1).similarity
         model_cameras = truth.inverse.transform_camera(local_cameras)
         surveyed = local_points + generator.normal(
             scale=survey_sigma, size=local_points.shape

@@ -3,7 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+import numpy.typing as npt
 from array_type import BoolArray, Float64Array, IndexArray
+from multi_view_geometry import PointCorrespondences
 
 
 @dataclass(frozen=True, eq=False)
@@ -87,4 +89,27 @@ class LocalPositions:
         """
         return LocalPositions(
             positions=self.positions[indices], information=self.information[indices]
+        )
+
+    def paired_with(self, source: npt.ArrayLike) -> PointCorrespondences:
+        """
+        Pair points of a reconstruction with these positions as their targets.
+
+        Parameters
+        ----------
+        source : array_like
+            Points of the reconstruction, one per position, shape (N, 3).
+
+        Returns
+        -------
+        PointCorrespondences
+            Pairs whose targets carry the information of the positions.
+
+        Raises
+        ------
+        ValueError
+            If ``source`` is not a finite array of shape (N, 3).
+        """
+        return PointCorrespondences(
+            np.asarray(source, dtype=np.float64), self.positions, self.information
         )

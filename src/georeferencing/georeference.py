@@ -10,8 +10,8 @@ from geo_coordinate import (
     GeodeticPosition,
     LocalTangentPlane,
 )
+from multi_view_geometry import Similarity, WorldTransformable
 
-from .alignment import Similarity, WorldTransformable
 from .reference import SpatialReference
 
 

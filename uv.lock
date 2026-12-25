@@ -7,7 +7,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-18T19:12:33.554338Z"
+exclude-newer = "2026-12-18T19:12:33.974652Z"
 exclude-newer-span = "P7D"
 
 [[package]]
@@ -165,7 +165,6 @@ dependencies = [
     { name = "numpy" },
     { name = "pillow" },
     { name = "rotation" },
-    { name = "sample-consensus" },
 ]
 
 [package.dev-dependencies]
@@ -186,7 +185,6 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.2" },
     { name = "pillow", specifier = ">=11.0" },
     { name = "rotation", git = "https://github.com/ry-yoshida-dev/Rotation.git" },
-    { name = "sample-consensus", git = "https://github.com/ry-yoshida-dev/SampleConsensus.git" },
 ]
 
 [package.metadata.requires-dev]

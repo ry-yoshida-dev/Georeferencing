@@ -2,13 +2,13 @@
 
 ## Overview
 
-Georeferencing places 3D reconstructions in the world. It converts world coordinates on the geographic and projected CRSs of [GeoCoordinate](https://github.com/ry-yoshida-dev/GeoCoordinate) into the exact `LocalTangentPlane` of GeoCoordinate, with heights declared as ellipsoidal or orthometric. It aligns reconstructions to measured positions by a similarity transform, rejecting wrong measurements by sample consensus. Camera position priors come from Exif GPS tags, and ground control points are triangulated, fitted, and reported with the east, north, and up errors of control and check points.
+Georeferencing places 3D reconstructions in the world. It converts world coordinates on the geographic and projected CRSs of [GeoCoordinate](https://github.com/ry-yoshida-dev/GeoCoordinate) into the exact `LocalTangentPlane` of GeoCoordinate, with heights declared as ellipsoidal or orthometric. It aligns reconstructions to measured positions by the similarity alignment of [MultiViewGeometry](https://github.com/ry-yoshida-dev/MultiViewGeometry), weighted by the accuracy of every measurement and rejecting wrong ones by sample consensus. Camera position priors come from Exif GPS tags, and ground control points are triangulated, fitted, and reported with the east, north, and up errors of control and check points.
 
 | Choice | Options (default first) |
 |---|---|
-| `SimilarityMethod` | `MAHALANOBIS` (maximum likelihood under each measurement's covariance), `CLOSED_FORM` (Umeyama or Horn) |
-| `RotationConstraint` / `ScaleConstraint` | `FREE`, `VERTICAL_AXIS`, `FIXED` / `FREE`, `FIXED` |
-| `ConsensusEvaluator` | `MAGSAC_PLUS_PLUS`, `MSAC`, `RANSAC`, `LMEDS` |
+| `SimilarityMethod` (MultiViewGeometry) | `MAHALANOBIS` (maximum likelihood under each measurement's covariance), `CLOSED_FORM` (Umeyama or Horn) |
+| `RotationConstraint` / `ScaleConstraint` (MultiViewGeometry) | `FREE`, `VERTICAL_AXIS`, `FIXED` / `FREE`, `FIXED` |
+| `ConsensusEvaluator` (SampleConsensus) | `MAGSAC_PLUS_PLUS`, `MSAC`, `RANSAC`, `LMEDS` |
 | `HeightReference` | `ELLIPSOIDAL`, `ORTHOMETRIC` (with a geoid) |
 | `PositioningErrorConvention` | `RADIUS_68`, `ONE_SIGMA`, `DISTANCE_ROOT_MEAN_SQUARE`, `CIRCULAR_ERROR_PROBABLE`, `RADIUS_95` |
 
@@ -53,7 +53,7 @@ local = frame.to_local(position)  # east, north, up in meters
 Align a reconstruction to measured positions whose heights are less accurate, rejecting wrong ones:
 
 ```python
-from georeferencing import (
+from multi_view_geometry import (
     PointCorrespondences,
     RobustAlignmentParameters,
     SimilarityAligner,

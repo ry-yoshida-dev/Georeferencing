@@ -8,7 +8,7 @@ version = "0.1.0"
 authors = [
   { name = "Ryuto Yoshida" },
 ]
-description = "Georeferencing of 3D reconstructions: local tangent frames, explicit heights, similarity alignment, GPS priors from Exif, and ground control points with accuracy reports."
+description = "Georeferencing of 3D reconstructions: explicit heights, alignment in local tangent planes, GPS priors from Exif, and ground control points with accuracy reports."
 readme = "README.md"
 requires-python = ">=3.12"
 classifiers = [
@@ -27,7 +27,6 @@ dependencies = [
     "array-type @ git+https://github.com/ry-yoshida-dev/ArrayType.git",
     "rotation @ git+https://github.com/ry-yoshida-dev/Rotation.git",
     "camera-parameter @ git+https://github.com/ry-yoshida-dev/CameraParameter.git@v0.3.1",
-    "sample-consensus @ git+https://github.com/ry-yoshida-dev/SampleConsensus.git",
     "multi-view-geometry @ git+https://github.com/ry-yoshida-dev/MultiViewGeometry.git",
     "geo-coordinate @ git+https://github.com/ry-yoshida-dev/GeoCoordinate.git",
     "image-exif-extractor @ git+https://github.com/ry-yoshida-dev/ImageExifExtractor.git",
