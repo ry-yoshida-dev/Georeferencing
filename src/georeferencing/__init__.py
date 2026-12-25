@@ -1,12 +1,10 @@
+from .accuracy import AccuracyReport, PointResiduals, ResidualStatistics
 from .control import (
-    AccuracyReport,
     ControlPointGeoreference,
     ControlPointGeoreferencer,
     ControlPointObservations,
     ControlPoints,
     ControlPointTriangulator,
-    PointResiduals,
-    ResidualStatistics,
     TriangulatedControlPoints,
 )
 from .frames import GeodeticMeasurements, LocalPositions

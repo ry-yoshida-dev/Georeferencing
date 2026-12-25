@@ -10,11 +10,10 @@ from geo_coordinate import GeoCoordinates, LocalTangentPlane
 from multi_view_geometry import SimilarityAligner
 from rotation import SingleRotation
 
+from ..accuracy import AccuracyReport, PointResiduals
 from ..frames import GeodeticMeasurements
 from ..georeference import Georeference
-from .accuracy_report import AccuracyReport
 from .observations import ControlPointObservations
-from .point_residuals import PointResiduals
 from .points import ControlPoints
 from .result import ControlPointGeoreference
 from .triangulator import ControlPointTriangulator

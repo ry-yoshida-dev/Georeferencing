@@ -2,7 +2,7 @@
 
 ## Overview
 
-Ground control and check points: their surveyed positions, their observations in images, their triangulation in a reconstruction, the georeference fitted to them, and its accuracy.
+Ground control and check points: their surveyed positions, their observations in images, their triangulation in a reconstruction, and the georeference fitted to them.
 
 ## Components
 
@@ -12,8 +12,5 @@ Ground control and check points: their surveyed positions, their observations in
 | [observations.py](observations.py) | `ControlPointObservations`: marked pixels of points in images |
 | [triangulator.py](triangulator.py) | `ControlPointTriangulator`: points intersected from calibrated images, with reprojection errors |
 | [triangulated_control_points.py](triangulated_control_points.py) | `TriangulatedControlPoints`: triangulated points and their quality |
-| [georeferencer.py](georeferencer.py) | `ControlPointGeoreferencer`: fits the georeference to control points and reports errors |
+| [georeferencer.py](georeferencer.py) | `ControlPointGeoreferencer`: fits the georeference to control points and reports their errors |
 | [result.py](result.py) | `ControlPointGeoreference`: the georeference, the fit, and the report |
-| [accuracy_report.py](accuracy_report.py) | `AccuracyReport`: errors at control and check points |
-| [point_residuals.py](point_residuals.py) | `PointResiduals`: east, north, and up errors of named points |
-| [residual_statistics.py](residual_statistics.py) | `ResidualStatistics`: root mean square, mean, and maximum errors |

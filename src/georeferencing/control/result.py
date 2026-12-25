@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from array_type import IndexArray
 from multi_view_geometry import AlignmentResult
 
+from ..accuracy import AccuracyReport
 from ..georeference import Georeference
-from .accuracy_report import AccuracyReport
 from .triangulated_control_points import TriangulatedControlPoints
 
 
