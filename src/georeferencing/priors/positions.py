@@ -3,10 +3,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from array_type import Float64Array, IndexArray
-from geo_coordinate import GeodeticCrs, GeodeticPosition
+from array_type import IndexArray
 
-from ..frames import LocalPositions, OriginPlacement, TangentAxes, TangentFrame
+from ..frames import (
+    GeodeticMeasurements,
+    LocalPositions,
+    OriginPlacement,
+    TangentAxes,
+    TangentFrame,
+)
 
 
 @dataclass(frozen=True, eq=False)
@@ -17,58 +22,31 @@ class PositionPriors:
     Parameters
     ----------
     image_indices : IndexArray
-        Image each position belongs to, shape (K,), distinct.
-    position : GeodeticPosition
-        Latitudes, longitudes, and ellipsoidal heights on ``geodetic_crs``, K entries.
-    horizontal_sigma : Float64Array
-        Positive standard deviation of the east and of the north component in meters,
-        shape (K,).
-    vertical_sigma : Float64Array
-        Positive standard deviation of the height in meters, shape (K,); ``inf`` where
-        no height was measured.
-    geodetic_crs : GeodeticCrs, default GeodeticCrs.WGS84
-        Datum of ``position``.
+        Image each measurement belongs to, shape (K,), distinct and non-negative.
+    measurements : GeodeticMeasurements
+        Positions and standard deviations, K entries.
 
     Raises
     ------
     ValueError
-        If the shapes disagree, the indices repeat or are negative, or a standard
-        deviation is not positive (or a horizontal one not finite).
+        If the indices do not have one entry per measurement, repeat, or are negative.
     """
 
     image_indices: IndexArray
-    position: GeodeticPosition
-    horizontal_sigma: Float64Array
-    vertical_sigma: Float64Array
-    geodetic_crs: GeodeticCrs = GeodeticCrs.WGS84
+    measurements: GeodeticMeasurements
 
     def __post_init__(self) -> None:
-        """Validate the shapes and accuracies."""
-        count = len(self.position)
-        if (
-            self.image_indices.shape != (count,)
-            or self.horizontal_sigma.shape != (count,)
-            or self.vertical_sigma.shape != (count,)
-        ):
+        """Validate the indices."""
+        count = self.measurements.count
+        if self.image_indices.shape != (count,):
             raise ValueError(
-                f"image_indices and standard deviations must have shape ({count},), got "
-                + f"{self.image_indices.shape}, {self.horizontal_sigma.shape}, "
-                + f"and {self.vertical_sigma.shape}"
+                f"image_indices must have shape ({count},), got {self.image_indices.shape}"
             )
         if (
             np.any(self.image_indices < 0)
             or len(np.unique(self.image_indices)) != count
         ):
             raise ValueError("image_indices must be distinct and non-negative")
-        if not (
-            np.all(np.isfinite(self.horizontal_sigma))
-            and np.all(self.horizontal_sigma > 0.0)
-        ):
-            raise ValueError("horizontal_sigma must be positive and finite")
-        if np.any(np.isnan(self.vertical_sigma)) or not np.all(
-            self.vertical_sigma > 0.0
-        ):
-            raise ValueError("vertical_sigma must be positive")
 
     @property
     def count(self) -> int:
@@ -80,7 +58,7 @@ class PositionPriors:
         int
             K.
         """
-        return len(self.position)
+        return self.measurements.count
 
     def tangent_frame(
         self,
@@ -100,16 +78,14 @@ class PositionPriors:
         Returns
         -------
         TangentFrame
-            The frame on ``geodetic_crs``.
+            The frame on the datum of the measurements.
 
         Raises
         ------
         ValueError
             If there is no position.
         """
-        if self.count == 0:
-            raise ValueError("a frame needs at least one position")
-        return TangentFrame.around(self.position, placement, axes, self.geodetic_crs)
+        return self.measurements.tangent_frame(placement, axes)
 
     def to_local(self, frame: TangentFrame) -> LocalPositions:
         """
@@ -118,7 +94,7 @@ class PositionPriors:
         Parameters
         ----------
         frame : TangentFrame
-            A frame on ``geodetic_crs``.
+            A frame on the datum of the measurements.
 
         Returns
         -------
@@ -130,10 +106,4 @@ class PositionPriors:
         ValueError
             If the frame is on another datum.
         """
-        if frame.geodetic_crs is not self.geodetic_crs:
-            raise ValueError(
-                f"the frame is on {frame.geodetic_crs.label}, the priors on {self.geodetic_crs.label}"
-            )
-        return frame.local_positions(
-            self.position, self.horizontal_sigma, self.vertical_sigma
-        )
+        return self.measurements.to_local(frame)

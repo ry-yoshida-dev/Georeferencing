@@ -7,7 +7,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-18T14:44:00.581836Z"
+exclude-newer = "2026-12-18T15:00:06.818944Z"
 exclude-newer-span = "P7D"
 
 [[package]]
@@ -163,6 +163,7 @@ dependencies = [
     { name = "image-exif-extractor" },
     { name = "multi-view-geometry" },
     { name = "numpy" },
+    { name = "pillow" },
     { name = "rotation" },
     { name = "sample-consensus" },
 ]
@@ -183,6 +184,7 @@ requires-dist = [
     { name = "image-exif-extractor", git = "https://github.com/ry-yoshida-dev/ImageExifExtractor.git" },
     { name = "multi-view-geometry", git = "https://github.com/ry-yoshida-dev/MultiViewGeometry.git" },
     { name = "numpy", specifier = ">=2.2" },
+    { name = "pillow", specifier = ">=11.0" },
     { name = "rotation", git = "https://github.com/ry-yoshida-dev/Rotation.git" },
     { name = "sample-consensus", git = "https://github.com/ry-yoshida-dev/SampleConsensus.git" },
 ]

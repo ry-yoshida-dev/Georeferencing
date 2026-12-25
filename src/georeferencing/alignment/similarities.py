@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import ClassVar
 
 import numpy as np
 from array_type import Float64Array
 
 from .similarity import Similarity
-
-PARAMETER_COUNT = 13
 
 
 @dataclass(frozen=True, eq=False)
@@ -29,6 +28,8 @@ class Similarities:
     ValueError
         If the shapes disagree.
     """
+
+    PARAMETER_COUNT: ClassVar[int] = 13
 
     scales: Float64Array
     rotations: Float64Array
@@ -68,7 +69,7 @@ class Similarities:
         ValueError
             If ``parameters`` does not have shape (B, 13).
         """
-        if parameters.ndim != 2 or parameters.shape[1] != PARAMETER_COUNT:
+        if parameters.ndim != 2 or parameters.shape[1] != cls.PARAMETER_COUNT:
             raise ValueError(
                 f"parameters must have shape (B, 13), got {parameters.shape}"
             )

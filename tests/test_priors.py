@@ -8,6 +8,7 @@ from georeferencing import (
     ClosedFormSimilaritySolver,
     ConstantGeoidUndulation,
     ExifPositionReader,
+    GeodeticMeasurements,
     GpsMeasureMode,
     GpsUncertainty,
     PointCorrespondences,
@@ -74,28 +75,29 @@ def test_reader_converts_tags_to_priors() -> None:
     priors = ExifPositionReader(GEOID).read([image.metadata() for image in images])
     np.testing.assert_array_equal(priors.image_indices, [0, 1, 3, 4])
     np.testing.assert_allclose(
-        priors.position.coordinates.latitude.degree,
+        priors.measurements.position.coordinates.latitude.degree,
         [35.6812, 35.6813, 35.6814, -33.9],
         atol=1e-9,
     )
     np.testing.assert_allclose(
-        priors.position.coordinates.longitude.degree,
+        priors.measurements.position.coordinates.longitude.degree,
         [139.7671, 139.7672, 139.7673, -18.4],
         atol=1e-9,
     )
     np.testing.assert_allclose(
-        priors.horizontal_sigma,
+        priors.measurements.horizontal_sigma,
         [4.5 / 1.50959, 7.0 / math.sqrt(2.0), 5.0, 5.0],
         rtol=1e-5,
     )
     np.testing.assert_allclose(
-        priors.vertical_sigma[:2], 1.5 * priors.horizontal_sigma[:2]
+        priors.measurements.vertical_sigma[:2],
+        1.5 * priors.measurements.horizontal_sigma[:2],
     )
-    assert np.all(np.isinf(priors.vertical_sigma[2:]))
+    assert np.all(np.isinf(priors.measurements.vertical_sigma[2:]))
     np.testing.assert_allclose(
-        priors.position.ellipsoidal_height, [49.2, 51.2, 50.2, 50.2]
+        priors.measurements.position.ellipsoidal_height, [49.2, 51.2, 50.2, 50.2]
     )
-    assert priors.geodetic_crs is GeodeticCrs.WGS84
+    assert priors.measurements.geodetic_crs is GeodeticCrs.WGS84
 
 
 def test_reader_without_any_position() -> None:
@@ -132,7 +134,9 @@ def test_gps_priors_georeference_a_reconstruction() -> None:
     noisy = frame.to_geodetic(
         centers + (rotations @ noise_enu[:, :, np.newaxis])[:, :, 0]
     )
-    priors = PositionPriors(np.arange(40), noisy, horizontal, vertical)
+    priors = PositionPriors(
+        np.arange(40), GeodeticMeasurements(noisy, horizontal, vertical)
+    )
     truth = SimilarityScene.generate(3, seed=2).truth
     model_centers = truth.inverse.apply(centers)
     local = priors.to_local(priors.tangent_frame())
@@ -160,12 +164,13 @@ def test_priors_validate_their_inputs() -> None:
         ),
         np.zeros(2),
     )
+    measurements = GeodeticMeasurements(position, np.ones(2), np.ones(2))
     with pytest.raises(ValueError, match="distinct"):
-        _ = PositionPriors(np.array([1, 1]), position, np.ones(2), np.ones(2))
+        _ = PositionPriors(np.array([1, 1]), measurements)
+    with pytest.raises(ValueError, match="shape"):
+        _ = PositionPriors(np.array([0, 1, 2]), measurements)
     with pytest.raises(ValueError, match="horizontal_sigma"):
-        _ = PositionPriors(
-            np.array([0, 1]), position, np.array([1.0, np.inf]), np.ones(2)
-        )
-    priors = PositionPriors(np.array([0, 1]), position, np.ones(2), np.ones(2))
+        _ = GeodeticMeasurements(position, np.array([1.0, np.inf]), np.ones(2))
+    priors = PositionPriors(np.array([0, 1]), measurements)
     with pytest.raises(ValueError, match="frame"):
         _ = priors.to_local(TangentFrame(35.0, 139.0, geodetic_crs=GeodeticCrs.JGD2011))

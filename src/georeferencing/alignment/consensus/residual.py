@@ -36,7 +36,11 @@ class ConsensusResidual(Enum):
         bool
             ``True`` only for the Mahalanobis distance.
         """
-        return self is ConsensusResidual.MAHALANOBIS
+        match self:
+            case ConsensusResidual.MAHALANOBIS:
+                return True
+            case ConsensusResidual.EUCLIDEAN:
+                return False
 
     def build(self) -> ResidualCalculator:
         """

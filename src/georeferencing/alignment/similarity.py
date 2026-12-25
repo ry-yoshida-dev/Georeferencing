@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 import numpy.typing as npt
 from array_type import Float64Array
+from rotation import RotationMatrix
 
 from .world_transformable import WorldTransformable
 
@@ -42,16 +43,9 @@ class Similarity:
             raise ValueError(f"scale must be positive and finite, got {self.scale}")
         rotation = np.array(self.rotation, dtype=np.float64)
         translation = np.array(self.translation, dtype=np.float64)
-        if rotation.shape != (3, 3) or not np.all(np.isfinite(rotation)):
-            raise ValueError(
-                f"rotation must be a finite (3, 3) matrix, got shape {rotation.shape}"
-            )
-        if not np.allclose(
-            rotation.T @ rotation, np.eye(3), rtol=0.0, atol=ORTHOGONALITY_TOLERANCE
-        ):
-            raise ValueError("rotation must be orthogonal")
-        if np.linalg.det(rotation) <= 0.0:
-            raise ValueError("rotation must have determinant +1")
+        RotationMatrix.validate_rotation_matrix_array(
+            rotation, atol=ORTHOGONALITY_TOLERANCE
+        )
         if translation.shape != (3,) or not np.all(np.isfinite(translation)):
             raise ValueError(
                 f"translation must be a finite (3,) vector, got shape {translation.shape}"

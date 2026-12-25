@@ -4,10 +4,11 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from array_type import Float64Array
+from rotation import RotationMatrix
 
 from .rotation_constraint import RotationConstraint
 from .scale_constraint import ScaleConstraint
-from .similarity import Similarity
+from .similarity import ORTHOGONALITY_TOLERANCE
 
 
 def _up() -> Float64Array:
@@ -67,9 +68,11 @@ class AlignmentConstraints:
             raise ValueError(
                 f"fixed_scale must be positive and finite, got {self.fixed_scale}"
             )
-        rotation = Similarity(
-            self.fixed_scale, self.fixed_rotation, np.zeros(3)
-        ).rotation
+        rotation = np.array(self.fixed_rotation, dtype=np.float64)
+        RotationMatrix.validate_rotation_matrix_array(
+            rotation, atol=ORTHOGONALITY_TOLERANCE
+        )
+        rotation.setflags(write=False)
         axis = axis / length
         axis.setflags(write=False)
         object.__setattr__(self, "vertical_axis", axis)

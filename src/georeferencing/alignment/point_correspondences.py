@@ -178,6 +178,34 @@ class PointCorrespondences:
         """
         return np.sum(np.diagonal(self.information, axis1=1, axis2=2), axis=1) / 3.0
 
+    def squared_mahalanobis(self, errors: Float64Array) -> Float64Array:
+        """
+        Return the squared Mahalanobis length of an error of each pair.
+
+        Parameters
+        ----------
+        errors : Float64Array
+            One error per pair in target units, shape (N, 3).
+
+        Returns
+        -------
+        Float64Array
+            ``eᵢᵀ Ωᵢ eᵢ``, non-negative, shape (N,).
+
+        Raises
+        ------
+        ValueError
+            If ``errors`` does not have shape (N, 3).
+        """
+        if errors.shape != (self.count, 3):
+            raise ValueError(
+                f"errors must have shape ({self.count}, 3), got {errors.shape}"
+            )
+        squared = np.sum(
+            errors * (self.information @ errors[:, :, np.newaxis])[:, :, 0], axis=1
+        )
+        return np.maximum(squared, 0.0)
+
     def subset(self, indices: IndexArray | BoolArray) -> PointCorrespondences:
         """
         Return some of the pairs.

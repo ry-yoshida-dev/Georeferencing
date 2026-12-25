@@ -84,10 +84,9 @@ class ControlPointGeoreferencer:
                 + f"({control.count},), got {points.shape} and {is_known.shape}"
             )
         is_known = is_known & np.all(np.isfinite(points), axis=1)
-        geodetic = control.to_geodetic(frame.geodetic_crs)
-        local = frame.local_positions(
-            geodetic, control.horizontal_sigma, control.vertical_sigma
-        )
+        measurements = control.measurements(frame.geodetic_crs)
+        geodetic = measurements.position
+        local = measurements.to_local(frame)
         control_indices = np.flatnonzero(is_known & ~control.is_check_point)
         alignment = self.aligner.align(
             PointCorrespondences.from_local_positions(

@@ -5,7 +5,7 @@ from typing import override
 
 import numpy as np
 from array_type import BoolArray, Float64Array
-from rotation import NearestRotationSolver, RotationMatrices
+from rotation import NearestRotationSolver, RotationMatrices, RotationVectors
 
 from ..constraints import AlignmentConstraints
 from ..point_correspondences import PointCorrespondences
@@ -233,14 +233,7 @@ class ClosedFormSimilaritySolver(SimilaritySolver):
             is_determined &= horizontal_spread > self.degeneracy_tolerance * spread
         is_determined &= np.hypot(cosine_sum, sine_sum) > 0.0
         angles = np.arctan2(sine_sum, cosine_sum)
-        cross = np.array(
-            [
-                [0.0, -axis[2], axis[1]],
-                [axis[2], 0.0, -axis[0]],
-                [-axis[1], axis[0], 0.0],
-            ]
+        rotations = RotationMatrices.from_rotation(
+            RotationVectors(value=angles[:, np.newaxis] * axis)
         )
-        sines = np.sin(angles)[:, np.newaxis, np.newaxis]
-        versines = (1.0 - np.cos(angles))[:, np.newaxis, np.newaxis]
-        rotations = np.eye(3) + sines * cross + versines * (cross @ cross)
-        return rotations, is_determined
+        return np.asarray(rotations.value, dtype=np.float64), is_determined

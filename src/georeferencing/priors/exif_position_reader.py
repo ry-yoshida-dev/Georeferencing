@@ -9,6 +9,7 @@ from geo_coordinate import GeoCoordinates, GeodeticCrs, GeodeticPosition
 from image_exif_extractor import ExifIFD, ExifMetadata
 from PIL.ExifTags import GPS
 
+from ..frames import GeodeticMeasurements
 from ..reference import VerticalReference
 from .gps_measure_mode import GpsMeasureMode
 from .gps_uncertainty import GpsUncertainty
@@ -87,7 +88,9 @@ class ExifPositionReader:
             latitudes.append(coordinate.latitude.degree.astype(np.float64))
             longitudes.append(coordinate.longitude.degree.astype(np.float64))
             altitudes.append(
-                float(np.sum(np.asarray(coordinate.altitude.meter, dtype=np.float64)))
+                float(
+                    np.asarray(coordinate.altitude.meter, dtype=np.float64).reshape(())
+                )
                 if coordinate.altitude is not None and is_height_measured
                 else np.nan
             )
@@ -98,15 +101,17 @@ class ExifPositionReader:
         heights = self._ellipsoidal_heights(latitude, longitude, np.array(altitudes))
         return PositionPriors(
             image_indices=np.array(indices, dtype=np.intp),
-            position=GeodeticPosition(
-                coordinates=GeoCoordinates.from_degrees(
-                    latitude=latitude, longitude=longitude
+            measurements=GeodeticMeasurements(
+                position=GeodeticPosition(
+                    coordinates=GeoCoordinates.from_degrees(
+                        latitude=latitude, longitude=longitude
+                    ),
+                    ellipsoidal_height=heights,
                 ),
-                ellipsoidal_height=heights,
+                horizontal_sigma=np.array(horizontal, dtype=np.float64),
+                vertical_sigma=np.array(vertical, dtype=np.float64),
+                geodetic_crs=self.geodetic_crs,
             ),
-            horizontal_sigma=np.array(horizontal, dtype=np.float64),
-            vertical_sigma=np.array(vertical, dtype=np.float64),
-            geodetic_crs=self.geodetic_crs,
         )
 
     def _ellipsoidal_heights(

@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 import pytest
-from multi_view_geometry import TriangulationMethod
+from multi_view_geometry import RayTriangulator, TriangulationMethod
 
 from georeferencing import (
     AlignmentConstraints,
@@ -94,9 +94,9 @@ def test_triangulation_reports_undetermined_points_and_reprojection() -> None:
         observations.pixels[keep],
     )
     for method in TriangulationMethod:
-        triangulated = ControlPointTriangulator(method=method).triangulate(
-            scene.model_cameras, sparse, 8
-        )
+        triangulated = ControlPointTriangulator(
+            RayTriangulator(method=method)
+        ).triangulate(scene.model_cameras, sparse, 8)
         expected_valid = np.isin(np.arange(8), sparse.point_indices)
         expected_valid[5] = (
             int(np.count_nonzero(np.equal(sparse.point_indices, 5))) >= 2

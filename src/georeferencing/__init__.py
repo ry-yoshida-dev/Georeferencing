@@ -35,6 +35,7 @@ from .control import (
 )
 from .frames import (
     EastNorthUpBasis,
+    GeodeticMeasurements,
     LocalPositions,
     OriginPlacement,
     TangentAxes,
@@ -73,6 +74,7 @@ __all__ = [
     "ControlPoints",
     "CorrespondenceRows",
     "EastNorthUpBasis",
+    "GeodeticMeasurements",
     "EuclideanResidualCalculator",
     "ExifPositionReader",
     "GeoidUndulation",

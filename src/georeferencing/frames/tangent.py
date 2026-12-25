@@ -15,7 +15,6 @@ from geo_coordinate import (
 )
 
 from .east_north_up_basis import EastNorthUpBasis
-from .local_positions import LocalPositions
 from .origin_placement import OriginPlacement
 from .tangent_axes import TangentAxes
 
@@ -29,7 +28,7 @@ class TangentFrame:
     into its east-north-up (or north-east-down) axes. The map is rigid and exact at
     any distance, so similarity transforms, distances, and angles computed in it are
     those of Earth-centred space; only the meaning of the axes as east, north, and up
-    fades with distance from the origin, which is why accuracy is reported in the
+    fades with distance from the origin, which is why accuracy is expressed in the
     axes of each point (see `east_north_up_rotations`).
 
     Parameters
@@ -259,63 +258,6 @@ class TangentFrame:
             position.coordinates.latitude.degree, position.coordinates.longitude.degree
         )
         return self.rotation @ basis.matrices
-
-    def local_positions(
-        self,
-        position: GeodeticPosition,
-        horizontal_sigma: npt.ArrayLike,
-        vertical_sigma: npt.ArrayLike,
-    ) -> LocalPositions:
-        """
-        Convert measured geodetic positions to local positions with their information.
-
-        Each measurement is an independent Gaussian in the east-north-up axes of its
-        own place, with the same standard deviation east and north; it is rotated
-        exactly into the local axes.
-
-        Parameters
-        ----------
-        position : GeodeticPosition
-            Measured latitudes, longitudes, and ellipsoidal heights.
-        horizontal_sigma : array_like
-            Positive standard deviation of the east and of the north component in
-            meters, shape (N,).
-        vertical_sigma : array_like
-            Positive standard deviation of the height in meters, shape (N,);
-            ``inf`` where the height is not measured.
-
-        Returns
-        -------
-        LocalPositions
-            Local positions and information matrices.
-
-        Raises
-        ------
-        ValueError
-            If the standard deviations do not have shape (N,), are not positive, or a
-            horizontal one is infinite.
-        """
-        count = len(position)
-        horizontal = np.asarray(horizontal_sigma, dtype=np.float64)
-        vertical = np.asarray(vertical_sigma, dtype=np.float64)
-        if horizontal.shape != (count,) or vertical.shape != (count,):
-            raise ValueError(
-                f"standard deviations must have shape ({count},), "
-                + f"got {horizontal.shape} and {vertical.shape}"
-            )
-        if not (np.all(np.isfinite(horizontal)) and np.all(horizontal > 0.0)):
-            raise ValueError("horizontal_sigma must be positive and finite")
-        if np.any(np.isnan(vertical)) or not np.all(vertical > 0.0):
-            raise ValueError("vertical_sigma must be positive")
-        precision = np.zeros((count, 3, 3))
-        precision[:, 0, 0] = precision[:, 1, 1] = 1.0 / horizontal**2
-        precision[:, 2, 2] = 1.0 / vertical**2
-        rotations = self.east_north_up_rotations(position)
-        information = rotations @ precision @ np.swapaxes(rotations, 1, 2)
-        information = 0.5 * (information + np.swapaxes(information, 1, 2))
-        return LocalPositions(
-            positions=self.from_geodetic(position), information=information
-        )
 
     @staticmethod
     def _points(points: npt.ArrayLike) -> Float64Array:

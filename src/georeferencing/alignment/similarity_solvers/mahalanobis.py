@@ -107,17 +107,16 @@ class MahalanobisSimilaritySolver(SimilaritySolver):
         target_mean = weights @ correspondences.target
         source = correspondences.source - source_mean
         target = correspondences.target - target_mean
-        information = correspondences.information
         rotation = initial.rotation.copy()
         scale = initial.scale
         offset = initial.apply(source_mean) - target_mean
         target_size = float(np.sqrt(weights @ np.sum(target**2, axis=1))) + 1.0
-        cost = self._cost(source, target, information, rotation, scale, offset)
+        cost = self._cost(correspondences, source, target, rotation, scale, offset)
         for _ in range(self.max_iterations):
             jacobians, residuals = self._linearize(
                 source, target, rotation, scale, offset, constraints
             )
-            weighted = np.swapaxes(jacobians, 1, 2) @ information
+            weighted = np.swapaxes(jacobians, 1, 2) @ correspondences.information
             normal = np.sum(weighted @ jacobians, axis=0)
             gradient = np.sum(weighted @ residuals[:, :, np.newaxis], axis=0)[:, 0]
             eigenvalues = np.linalg.eigvalsh(normal)
@@ -131,7 +130,7 @@ class MahalanobisSimilaritySolver(SimilaritySolver):
             is_accepted = False
             for _ in range(_MAXIMUM_HALVINGS):
                 candidate = self._updated(rotation, scale, offset, step, constraints)
-                candidate_cost = self._cost(source, target, information, *candidate)
+                candidate_cost = self._cost(correspondences, source, target, *candidate)
                 if candidate_cost <= cost:
                     rotation, scale, offset = candidate
                     cost = candidate_cost
@@ -152,18 +151,16 @@ class MahalanobisSimilaritySolver(SimilaritySolver):
 
     @staticmethod
     def _cost(
+        correspondences: PointCorrespondences,
         source: Float64Array,
         target: Float64Array,
-        information: Float64Array,
         rotation: Float64Array,
         scale: float,
         offset: Float64Array,
     ) -> float:
         """Return the sum of squared Mahalanobis distances."""
         residuals = scale * source @ rotation.T + offset - target
-        return float(
-            np.sum(residuals * (information @ residuals[:, :, np.newaxis])[:, :, 0])
-        )
+        return float(np.sum(correspondences.squared_mahalanobis(residuals)))
 
     @staticmethod
     def _linearize(

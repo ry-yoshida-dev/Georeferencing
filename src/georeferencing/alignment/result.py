@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 from array_type import BoolArray, Float64Array
 
+from .point_correspondences import PointCorrespondences
 from .similarity import Similarity
 
 
@@ -29,6 +30,38 @@ class AlignmentResult:
     is_inlier: BoolArray
     errors: Float64Array
     normalized_errors: Float64Array
+
+    @classmethod
+    def from_fit(
+        cls,
+        similarity: Similarity,
+        correspondences: PointCorrespondences,
+        is_inlier: BoolArray,
+    ) -> AlignmentResult:
+        """
+        Measure the errors of every pair under a fitted transform.
+
+        Parameters
+        ----------
+        similarity : Similarity
+            The transform from source to target.
+        correspondences : PointCorrespondences
+            The pairs.
+        is_inlier : BoolArray
+            Whether each pair was used for the fit, shape (N,).
+
+        Returns
+        -------
+        AlignmentResult
+            The transform and the error of every pair.
+        """
+        errors = similarity.apply(correspondences.source) - correspondences.target
+        return cls(
+            similarity=similarity,
+            is_inlier=is_inlier,
+            errors=errors,
+            normalized_errors=np.sqrt(correspondences.squared_mahalanobis(errors)),
+        )
 
     @property
     def inlier_count(self) -> int:

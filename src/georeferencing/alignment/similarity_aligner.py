@@ -9,7 +9,6 @@ from .consensus.parameters import RobustAlignmentParameters
 from .constraints import AlignmentConstraints
 from .point_correspondences import PointCorrespondences
 from .result import AlignmentResult
-from .similarity import Similarity
 from .similarity_solver import SimilaritySolver
 from .similarity_solvers.mahalanobis import MahalanobisSimilaritySolver
 
@@ -51,48 +50,31 @@ class SimilarityAligner:
         Raises
         ------
         ValueError
-            If the pairs do not determine a transform.
+            If the pairs do not determine a transform, or, when robust, there are
+            fewer pairs than a minimal sample or no sample determines a transform.
         """
         if self.robust is None:
             is_inlier = np.ones(correspondences.count, dtype=np.bool_)
         else:
-            is_inlier = self.robust.run(correspondences, self.constraints).is_inlier
+            is_inlier = self._consensus_inliers(self.robust, correspondences)
         similarity = self.solver.solve(
             correspondences.subset(is_inlier), self.constraints
         )
-        return self.result(similarity, correspondences, is_inlier)
+        return AlignmentResult.from_fit(similarity, correspondences, is_inlier)
 
-    @staticmethod
-    def result(
-        similarity: Similarity,
+    def _consensus_inliers(
+        self,
+        robust: RobustAlignmentParameters,
         correspondences: PointCorrespondences,
-        is_inlier: BoolArray,
-    ) -> AlignmentResult:
-        """
-        Measure the errors of every pair under a transform.
-
-        Parameters
-        ----------
-        similarity : Similarity
-            The transform from source to target.
-        correspondences : PointCorrespondences
-            The pairs.
-        is_inlier : BoolArray
-            Whether each pair was used for the fit, shape (N,).
-
-        Returns
-        -------
-        AlignmentResult
-            The transform and the error of every pair.
-        """
-        errors = similarity.apply(correspondences.source) - correspondences.target
-        squared = np.sum(
-            errors * (correspondences.information @ errors[:, :, np.newaxis])[:, :, 0],
-            axis=1,
-        )
-        return AlignmentResult(
-            similarity=similarity,
-            is_inlier=is_inlier,
-            errors=errors,
-            normalized_errors=np.sqrt(np.maximum(squared, 0.0)),
-        )
+    ) -> BoolArray:
+        """Return the pairs that agree with the consensus transform."""
+        sample_size = self.constraints.minimal_sample_size
+        if correspondences.count < sample_size:
+            raise ValueError(
+                f"at least {sample_size} pairs are needed, got {correspondences.count}"
+            )
+        runner = robust.build_runner(correspondences.weights, self.constraints)
+        result = runner.try_run(correspondences)
+        if result is None:
+            raise ValueError("no sample of the pairs determines a transform")
+        return result.is_inlier

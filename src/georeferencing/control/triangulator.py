@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 from camera_parameter import BatchCameraParameter, CameraModel
-from multi_view_geometry import RayTriangulator, TriangulationMethod, ViewRays
+from multi_view_geometry import RayTriangulator, ViewRays
 from rotation import SingleRotation
 
 from .observations import ControlPointObservations
@@ -22,18 +22,12 @@ class ControlPointTriangulator:
 
     Parameters
     ----------
-    method : TriangulationMethod, default TriangulationMethod.OPTIMAL_ANGULAR
-        Which point the rays of a control point are intersected at.
-    iterations : int, default 3
-        Refinement steps of the iterative methods.
-    condition_limit : float, default 1e12
-        Largest condition number of a point's normal matrix; above it the point is
-        undetermined.
+    ray_triangulator : RayTriangulator, default RayTriangulator()
+        Intersection of the rays of each point: method, refinement steps, and
+        conditioning limit.
     """
 
-    method: TriangulationMethod = TriangulationMethod.OPTIMAL_ANGULAR
-    iterations: int = 3
-    condition_limit: float = 1e12
+    ray_triangulator: RayTriangulator = field(default_factory=RayTriangulator)
 
     def triangulate[M: CameraModel, S: SingleRotation](
         self,
@@ -73,9 +67,7 @@ class ControlPointTriangulator:
         observing = cameras[observations.image_indices]
         rays = observing.unproject(observations.pixels[:, np.newaxis])
         is_ray_valid = rays.is_valid[:, 0]
-        triangulated = RayTriangulator(
-            self.method, self.iterations, self.condition_limit
-        ).triangulate(
+        triangulated = self.ray_triangulator.triangulate(
             ViewRays(
                 np.asarray(rays.origins[is_ray_valid, 0], dtype=np.float64),
                 np.asarray(rays.directions[is_ray_valid, 0], dtype=np.float64),

@@ -6,7 +6,13 @@ import numpy as np
 from array_type import BoolArray, Float64Array
 from geo_coordinate import GeodeticCrs, GeodeticPosition
 
-from ..frames import LocalPositions, OriginPlacement, TangentAxes, TangentFrame
+from ..frames import (
+    GeodeticMeasurements,
+    LocalPositions,
+    OriginPlacement,
+    TangentAxes,
+    TangentFrame,
+)
 from ..reference import SpatialReference
 
 
@@ -58,24 +64,13 @@ class ControlPoints:
             raise ValueError(
                 f"coordinates must be a finite ({count}, 3) array, got shape {self.coordinates.shape}"
             )
-        for name, array in (
-            ("horizontal_sigma", self.horizontal_sigma),
-            ("vertical_sigma", self.vertical_sigma),
-            ("is_check_point", self.is_check_point),
-        ):
-            if array.shape != (count,):
-                raise ValueError(
-                    f"{name} must have shape ({count},), got {array.shape}"
-                )
-        if not (
-            np.all(np.isfinite(self.horizontal_sigma))
-            and np.all(self.horizontal_sigma > 0.0)
-        ):
-            raise ValueError("horizontal_sigma must be positive and finite")
-        if np.any(np.isnan(self.vertical_sigma)) or not np.all(
-            self.vertical_sigma > 0.0
-        ):
-            raise ValueError("vertical_sigma must be positive")
+        if self.is_check_point.shape != (count,):
+            raise ValueError(
+                f"is_check_point must have shape ({count},), got {self.is_check_point.shape}"
+            )
+        GeodeticMeasurements.validate_standard_deviations(
+            self.horizontal_sigma, self.vertical_sigma, count
+        )
 
     @property
     def count(self) -> int:
@@ -107,6 +102,29 @@ class ControlPoints:
         """
         return self.spatial_reference.to_geodetic(self.coordinates, geodetic_crs)
 
+    def measurements(
+        self, geodetic_crs: GeodeticCrs = GeodeticCrs.WGS84
+    ) -> GeodeticMeasurements:
+        """
+        Return the geodetic positions of the points with their survey accuracy.
+
+        Parameters
+        ----------
+        geodetic_crs : GeodeticCrs, default GeodeticCrs.WGS84
+            Datum of the result.
+
+        Returns
+        -------
+        GeodeticMeasurements
+            Latitudes, longitudes, ellipsoidal heights, and standard deviations.
+        """
+        return GeodeticMeasurements(
+            position=self.to_geodetic(geodetic_crs),
+            horizontal_sigma=self.horizontal_sigma,
+            vertical_sigma=self.vertical_sigma,
+            geodetic_crs=geodetic_crs,
+        )
+
     def tangent_frame(
         self,
         placement: OriginPlacement = OriginPlacement.CENTROID,
@@ -135,11 +153,7 @@ class ControlPoints:
         ValueError
             If there is no point.
         """
-        if self.count == 0:
-            raise ValueError("a frame needs at least one point")
-        return TangentFrame.around(
-            self.to_geodetic(geodetic_crs), placement, axes, geodetic_crs
-        )
+        return self.measurements(geodetic_crs).tangent_frame(placement, axes)
 
     def to_local(self, frame: TangentFrame) -> LocalPositions:
         """
@@ -155,8 +169,4 @@ class ControlPoints:
         LocalPositions
             Positions and information matrices, in the order of ``names``.
         """
-        return frame.local_positions(
-            self.to_geodetic(frame.geodetic_crs),
-            self.horizontal_sigma,
-            self.vertical_sigma,
-        )
+        return self.measurements(frame.geodetic_crs).to_local(frame)

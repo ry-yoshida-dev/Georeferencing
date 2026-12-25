@@ -3,7 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
-from sample_consensus import ConsensusResult, SACRunner, TerminationCriterion
+from array_type import Float64Array
+from sample_consensus import SACRunner, TerminationCriterion
 
 from ..constraints import AlignmentConstraints
 from ..point_correspondences import PointCorrespondences
@@ -71,44 +72,31 @@ class RobustAlignmentParameters:
                 f"threshold must be positive and finite, got {self.threshold}"
             )
 
-    def run(
-        self, correspondences: PointCorrespondences, constraints: AlignmentConstraints
-    ) -> ConsensusResult[Similarity]:
+    def build_runner(
+        self, weights: Float64Array, constraints: AlignmentConstraints
+    ) -> SACRunner[PointCorrespondences, Similarity]:
         """
-        Find the transform most pairs agree on.
+        Assemble the sample consensus for pairs of given weights.
 
         Parameters
         ----------
-        correspondences : PointCorrespondences
-            The pairs, some possibly wrong.
+        weights : Float64Array
+            Scalar weight of each pair, shape (N,); PROSAC samples the heaviest
+            pairs first.
         constraints : AlignmentConstraints
             Which transforms are allowed.
 
         Returns
         -------
-        ConsensusResult[Similarity]
-            The transform and its inliers.
-
-        Raises
-        ------
-        ValueError
-            If there are fewer pairs than a minimal sample, or no sample determines a
+        SACRunner[PointCorrespondences, Similarity]
+            The runner; its ``try_run`` returns ``None`` when no sample determines a
             transform.
         """
-        if correspondences.count < constraints.minimal_sample_size:
-            raise ValueError(
-                f"at least {constraints.minimal_sample_size} pairs are needed, "
-                + f"got {correspondences.count}"
-            )
-        runner = SACRunner(
+        return SACRunner(
             solver=SimilarityConsensusSolver(constraints, self.closed_form),
             residual_calculator=self.residual.build(),
             evaluator_config=self.evaluator.build(self.threshold),
-            sampler=self.sampling.build(correspondences.weights),
+            sampler=self.sampling.build(weights),
             termination=self.termination,
             seed=self.seed,
         )
-        result = runner.try_run(correspondences)
-        if result is None:
-            raise ValueError("no sample of the pairs determines a transform")
-        return result

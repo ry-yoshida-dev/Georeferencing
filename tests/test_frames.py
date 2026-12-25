@@ -4,7 +4,13 @@ from array_type import Float64Array
 from geo_coordinate import GeoCoordinates, GeodeticCrs, GeodeticPosition
 from pyproj import Transformer
 
-from georeferencing import EastNorthUpBasis, OriginPlacement, TangentAxes, TangentFrame
+from georeferencing import (
+    EastNorthUpBasis,
+    GeodeticMeasurements,
+    OriginPlacement,
+    TangentAxes,
+    TangentFrame,
+)
 
 from .geodetic_samples import GeodeticSamples
 
@@ -136,7 +142,9 @@ def test_local_positions_rotate_accuracy_per_point() -> None:
         ),
         np.zeros(2),
     )
-    positions = frame.local_positions(far, [2.0, 2.0], [np.inf, 4.0])
+    positions = GeodeticMeasurements(
+        far, np.array([2.0, 2.0]), np.array([np.inf, 4.0])
+    ).to_local(frame)
     np.testing.assert_allclose(
         positions.information[:1], [np.diag([0.25, 0.25, 0.0])], atol=1e-15
     )
@@ -167,8 +175,10 @@ def test_invalid_accuracy_raises() -> None:
         np.zeros(1),
     )
     with pytest.raises(ValueError, match="horizontal_sigma"):
-        _ = frame.local_positions(position, [0.0], [1.0])
+        _ = GeodeticMeasurements(position, np.array([0.0]), np.array([1.0]))
     with pytest.raises(ValueError, match="shape"):
-        _ = frame.local_positions(position, [1.0, 1.0], [1.0])
+        _ = GeodeticMeasurements(position, np.array([1.0, 1.0]), np.array([1.0]))
+    with pytest.raises(ValueError, match="vertical_sigma"):
+        _ = GeodeticMeasurements(position, np.array([1.0]), np.array([np.nan]))
     with pytest.raises(ValueError, match="shape"):
         _ = frame.from_earth_centered(np.zeros((2, 2)))

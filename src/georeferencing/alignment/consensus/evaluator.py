@@ -45,7 +45,15 @@ class ConsensusEvaluator(Enum):
         bool
             ``False`` only for LMedS.
         """
-        return self is not ConsensusEvaluator.LMEDS
+        match self:
+            case (
+                ConsensusEvaluator.MAGSAC_PLUS_PLUS
+                | ConsensusEvaluator.MSAC
+                | ConsensusEvaluator.RANSAC
+            ):
+                return True
+            case ConsensusEvaluator.LMEDS:
+                return False
 
     def build(self, threshold: float) -> EvaluatorConfig:
         """
