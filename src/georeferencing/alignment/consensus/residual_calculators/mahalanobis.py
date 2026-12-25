@@ -18,6 +18,12 @@ class MahalanobisResidualCalculator(ResidualCalculator):
 
     Errors are measured in standard deviations, so one threshold suits pairs of very
     different accuracy, such as GPS fixes of varying dilution of precision.
+
+    The residual always counts three degrees of freedom, which MAGSAC++ uses to
+    marginalize the noise scale. A pair whose information is singular, such as a fix
+    without a measured height, has fewer but is scored as if it had three,
+    which makes MAGSAC++ slightly more tolerant of it; classification by the
+    threshold is unaffected.
     """
 
     @property

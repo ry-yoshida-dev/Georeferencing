@@ -169,14 +169,19 @@ class PointCorrespondences:
     @property
     def weights(self) -> Float64Array:
         """
-        Return a scalar weight per pair, the mean information over the three axes.
+        Return a scalar weight per pair, its information in the least known direction.
+
+        The smallest eigenvalue of the information is the weight of the largest
+        isotropic Gaussian inside the error ellipsoid, so a scalar-weighted fit never
+        trusts a pair more than in its worst direction: a fix without a measured
+        height, whose height is a placeholder, gets no weight at all.
 
         Returns
         -------
         Float64Array
-            ``trace(information) / 3``, shape (N,).
+            Smallest eigenvalue of each information matrix, non-negative, shape (N,).
         """
-        return np.sum(np.diagonal(self.information, axis1=1, axis2=2), axis=1) / 3.0
+        return np.maximum(np.linalg.eigvalsh(self.information)[:, 0], 0.0)
 
     def squared_mahalanobis(self, errors: Float64Array) -> Float64Array:
         """

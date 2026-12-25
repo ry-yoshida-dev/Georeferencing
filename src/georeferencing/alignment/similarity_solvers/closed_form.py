@@ -25,9 +25,9 @@ class ClosedFormSimilaritySolver(SimilaritySolver):
     """
     Weighted closed-form alignment: Umeyama's or Horn's method under constraints.
 
-    Each pair is weighted by the mean of its information over the three axes, so
-    the solution is exact for isotropic accuracy and a one-shot approximation
-    otherwise. The free rotation comes from Rotation's weighted Wahba solver (SVD for
+    Each pair is weighted by its information in its least known direction (see
+    `PointCorrespondences.weights`), so the solution is exact for isotropic accuracy
+    and a conservative one-shot approximation otherwise. The free rotation comes from Rotation's weighted Wahba solver (SVD for
     Kabsch–Umeyama, quaternion for Horn), the rotation about a vertical axis from the
     angle of the weighted horizontal cross-covariance, and the scale from
     `ScaleEstimator`. Every step is batched, so thousands of minimal samples are

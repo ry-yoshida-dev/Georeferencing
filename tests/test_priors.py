@@ -146,7 +146,8 @@ def test_gps_priors_georeference_a_reconstruction() -> None:
     errors = estimate_frame.to_earth_centered(
         SimilarityAligner().align(correspondences).similarity.apply(model_centers)
     )
-    # The noise of 40 fixes of 1 to 4 m leaves about 1.5 m; the bogus heights none.
+    # The noise of 40 fixes of 1 to 4 m leaves about 1.5 m; the bogus heights none,
+    # in the closed form too, which gives them no weight.
     assert float(np.linalg.norm(errors - truth_points)) / math.sqrt(40.0) < 2.5
     closed_form = SimilarityAligner(solver=ClosedFormSimilaritySolver()).align(
         correspondences
@@ -154,7 +155,7 @@ def test_gps_priors_georeference_a_reconstruction() -> None:
     errors = estimate_frame.to_earth_centered(
         closed_form.similarity.apply(model_centers)
     )
-    assert float(np.linalg.norm(errors - truth_points)) / math.sqrt(40.0) > 10.0
+    assert float(np.linalg.norm(errors - truth_points)) / math.sqrt(40.0) < 2.5
 
 
 def test_priors_validate_their_inputs() -> None:

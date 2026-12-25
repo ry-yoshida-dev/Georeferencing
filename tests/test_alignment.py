@@ -251,7 +251,7 @@ def test_mahalanobis_rejects_information_that_leaves_the_transform_free() -> Non
     correspondences = PointCorrespondences.with_standard_deviations(
         scene.source, scene.target, deviations
     )
-    with pytest.raises(ValueError, match="information"):
+    with pytest.raises(ValueError, match="determine"):
         _ = MahalanobisSimilaritySolver().solve(correspondences, AlignmentConstraints())
 
 
@@ -301,3 +301,42 @@ def test_invalid_settings_raise() -> None:
         _ = PointCorrespondences(
             np.zeros((1, 3)), np.zeros((1, 3)), -np.eye(3)[np.newaxis]
         )
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_pairs_without_any_height_raise(solver: SimilaritySolver) -> None:
+    scene = SimilarityScene.generate(10, seed=23)
+    deviations = np.ones((10, 3))
+    deviations[:, 2] = np.inf
+    correspondences = PointCorrespondences.with_standard_deviations(
+        scene.source, scene.target, deviations
+    )
+    with pytest.raises(ValueError, match="determine"):
+        _ = solver.solve(correspondences, AlignmentConstraints())
+
+
+def test_weights_are_the_least_information() -> None:
+    scene = SimilarityScene.generate(3, seed=24)
+    correspondences = PointCorrespondences.with_standard_deviations(
+        scene.source,
+        scene.target,
+        np.array([[1.0, 1.0, 2.0], [0.5, 0.5, 0.5], [1.0, 1.0, np.inf]]),
+    )
+    np.testing.assert_allclose(correspondences.weights, [0.25, 4.0, 0.0])
+
+
+def test_batch_flags_undetermined_groups() -> None:
+    scene = SimilarityScene.generate(6, seed=25)
+    collinear = np.outer(np.arange(6.0), [1.0, 2.0, 3.0])
+    solver = ClosedFormSimilaritySolver()
+    weights = np.ones((3, 6))
+    weights[2] = 0.0
+    batch, is_valid = solver.solve_batch(
+        np.stack([scene.source, collinear, scene.source]),
+        np.stack([scene.target, scene.truth.apply(collinear), scene.target]),
+        weights,
+        AlignmentConstraints(),
+    )
+    np.testing.assert_array_equal(is_valid, [True, False, False])
+    assert np.all(np.isfinite(batch.parameters))
+    assert_same(batch.similarity(0), scene.truth)
