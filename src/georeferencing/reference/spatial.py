@@ -36,6 +36,13 @@ class SpatialReference:
     (see `VerticalReference`): orthometric heights on the Tokyo datum convert to
     JGD2011 or WGS 84 with a geoid of JGD2011 or WGS 84, but not to the Tokyo datum.
 
+    Heights are carried unchanged between JGD2000 and JGD2011, which share GRS80.
+    In eastern Japan, where the 2011 Tohoku earthquake moved the ground by up to
+    about a meter vertically, JGD2011 revised the heights of benchmarks and
+    control points; heights surveyed on JGD2000 there must first be corrected
+    with PatchJGD(H) of the Geospatial Information Authority of Japan, and the
+    horizontal shift likewise needs its correction parameters in PROJ.
+
     Parameters
     ----------
     crs : CoordinateReferenceSystem
