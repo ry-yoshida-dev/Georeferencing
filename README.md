@@ -2,7 +2,7 @@
 
 ## Overview
 
-Georeferencing places 3D reconstructions in the world. It converts world coordinates on the geographic and projected CRSs of [GeoCoordinate](https://github.com/ry-yoshida-dev/GeoCoordinate) into exact local frames tangent to the ellipsoid, with heights declared as ellipsoidal or orthometric. It aligns reconstructions to measured positions by a similarity transform, rejecting wrong measurements by sample consensus. Camera position priors come from Exif GPS tags, and ground control points are triangulated, fitted, and reported with the east, north, and up errors of control and check points.
+Georeferencing places 3D reconstructions in the world. It converts world coordinates on the geographic and projected CRSs of [GeoCoordinate](https://github.com/ry-yoshida-dev/GeoCoordinate) into the exact `LocalTangentPlane` of GeoCoordinate, with heights declared as ellipsoidal or orthometric. It aligns reconstructions to measured positions by a similarity transform, rejecting wrong measurements by sample consensus. Camera position priors come from Exif GPS tags, and ground control points are triangulated, fitted, and reported with the east, north, and up errors of control and check points.
 
 | Choice | Options (default first) |
 |---|---|
@@ -24,12 +24,11 @@ World coordinates in a projected CRS with heights above the geoid, in a local ea
 
 ```python
 import numpy as np
-from geo_coordinate import JapanPlaneRectangularZone
+from geo_coordinate import GeodeticCrs, JapanPlaneRectangularZone, LocalTangentPlane
 
 from georeferencing import (
     ConstantGeoidUndulation,
     SpatialReference,
-    TangentFrame,
     VerticalReference,
 )
 
@@ -47,8 +46,8 @@ surveyed = np.array(
     ]
 )
 position = reference.to_geodetic(surveyed)
-frame = TangentFrame.around(position)
-local = frame.from_geodetic(position)  # east, north, up in meters
+frame = LocalTangentPlane.around(position, geodetic_crs=GeodeticCrs.WGS84)
+local = frame.to_local(position)  # east, north, up in meters
 ```
 
 Align a reconstruction to measured positions whose heights are less accurate, rejecting wrong ones:

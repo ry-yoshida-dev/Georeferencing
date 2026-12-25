@@ -4,14 +4,9 @@ from dataclasses import dataclass
 
 import numpy as np
 from array_type import IndexArray
+from geo_coordinate import LocalTangentPlane, OriginPlacement, TangentAxes
 
-from ..frames import (
-    GeodeticMeasurements,
-    LocalPositions,
-    OriginPlacement,
-    TangentAxes,
-    TangentFrame,
-)
+from ..frames import GeodeticMeasurements, LocalPositions
 
 
 @dataclass(frozen=True, eq=False)
@@ -64,9 +59,9 @@ class PositionPriors:
         self,
         placement: OriginPlacement = OriginPlacement.MEDIAN,
         axes: TangentAxes = TangentAxes.EAST_NORTH_UP,
-    ) -> TangentFrame:
+    ) -> LocalTangentPlane:
         """
-        Return a tangent frame centred among the positions.
+        Return a local tangent plane centred among the positions.
 
         Parameters
         ----------
@@ -77,8 +72,8 @@ class PositionPriors:
 
         Returns
         -------
-        TangentFrame
-            The frame on the datum of the measurements.
+        LocalTangentPlane
+            The plane on the datum of the measurements.
 
         Raises
         ------
@@ -87,14 +82,14 @@ class PositionPriors:
         """
         return self.measurements.tangent_frame(placement, axes)
 
-    def to_local(self, frame: TangentFrame) -> LocalPositions:
+    def to_local(self, frame: LocalTangentPlane) -> LocalPositions:
         """
-        Express the positions and their accuracy in a tangent frame.
+        Express the positions and their accuracy in a local tangent plane.
 
         Parameters
         ----------
-        frame : TangentFrame
-            A frame on the datum of the measurements.
+        frame : LocalTangentPlane
+            A plane on the datum of the measurements.
 
         Returns
         -------
@@ -104,6 +99,6 @@ class PositionPriors:
         Raises
         ------
         ValueError
-            If the frame is on another datum.
+            If the plane is on another datum or on none.
         """
         return self.measurements.to_local(frame)

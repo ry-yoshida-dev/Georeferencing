@@ -137,7 +137,7 @@ class PointCorrespondences:
         cls, source: npt.ArrayLike, target: LocalPositions
     ) -> PointCorrespondences:
         """
-        Pair source points with measured positions in a tangent frame.
+        Pair source points with measured positions in a local tangent plane.
 
         Parameters
         ----------

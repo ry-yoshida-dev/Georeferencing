@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 import pytest
+from geo_coordinate import GeoCoordinate, GeodeticCrs, LocalTangentPlane
 from multi_view_geometry import RayTriangulator, TriangulationMethod
 
 from georeferencing import (
@@ -18,7 +19,6 @@ from georeferencing import (
     ScaleConstraint,
     Similarity,
     SimilarityAligner,
-    TangentFrame,
 )
 
 from .control_scene import ControlScene
@@ -135,9 +135,11 @@ def test_triangulation_reports_undetermined_points_and_reprojection() -> None:
 def test_errors_are_in_the_axes_of_each_point() -> None:
     scene = ControlScene.generate(is_check_point=CHECK)
     geodetic = scene.control.to_geodetic()
-    far = TangentFrame(35.5, 139.5)
-    local = far.from_geodetic(geodetic)
-    rotations = far.east_north_up_rotations(geodetic)
+    far = LocalTangentPlane(
+        GeoCoordinate.from_degrees(35.5, 139.5), geodetic_crs=GeodeticCrs.WGS84
+    )
+    local = far.to_local(geodetic)
+    rotations = far.east_north_up_rotations(geodetic.coordinates)
     model = local.copy()
     model[7] += rotations[7, :, 2]  # one meter up at the point itself
     constraints = AlignmentConstraints(
@@ -202,8 +204,8 @@ def test_georeference_converts_model_coordinates() -> None:
         georeference.from_local(scene.local_points), model, atol=1e-9
     )
     np.testing.assert_allclose(
-        georeference.to_earth_centered(model),
-        scene.frame.to_earth_centered(scene.local_points),
+        georeference.to_earth_centered(model).points,
+        scene.frame.local_to_earth_centered(scene.local_points).points,
         atol=1e-6,
     )
     np.testing.assert_allclose(

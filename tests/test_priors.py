@@ -2,7 +2,13 @@ import math
 
 import numpy as np
 import pytest
-from geo_coordinate import GeoCoordinates, GeodeticCrs, GeodeticPosition
+from geo_coordinate import (
+    GeoCoordinate,
+    GeoCoordinates,
+    GeodeticCrs,
+    GeodeticPosition,
+    LocalTangentPlane,
+)
 
 from georeferencing import (
     ClosedFormSimilaritySolver,
@@ -15,7 +21,6 @@ from georeferencing import (
     PositioningErrorConvention,
     PositionPriors,
     SimilarityAligner,
-    TangentFrame,
     VerticalReference,
 )
 
@@ -118,20 +123,22 @@ def test_reader_rejects_unknown_measure_mode() -> None:
 
 def test_gps_priors_georeference_a_reconstruction() -> None:
     generator = np.random.default_rng(1)
-    frame = TangentFrame(35.68, 139.77, 40.0)
+    frame = LocalTangentPlane(
+        GeoCoordinate.from_degrees(35.68, 139.77), 40.0, geodetic_crs=GeodeticCrs.WGS84
+    )
     centers = np.column_stack(
         [generator.uniform(-200.0, 200.0, (40, 2)), generator.uniform(80.0, 120.0, 40)]
     )
-    position = frame.to_geodetic(centers)
+    position = frame.from_local(centers)
     horizontal = generator.uniform(1.0, 4.0, 40)
     vertical = 1.5 * horizontal
     vertical[::5] = np.inf
-    rotations = frame.east_north_up_rotations(position)
+    rotations = frame.east_north_up_rotations(position.coordinates)
     noise_enu = generator.normal(size=(40, 3)) * np.column_stack(
         [horizontal, horizontal, np.where(np.isinf(vertical), 0.0, vertical)]
     )
     noise_enu[::5, 2] = 300.0  # unmeasured heights are meaningless
-    noisy = frame.to_geodetic(
+    noisy = frame.from_local(
         centers + (rotations @ noise_enu[:, :, np.newaxis])[:, :, 0]
     )
     priors = PositionPriors(
@@ -142,19 +149,19 @@ def test_gps_priors_georeference_a_reconstruction() -> None:
     local = priors.to_local(priors.tangent_frame())
     estimate_frame = priors.tangent_frame()
     correspondences = PointCorrespondences.from_local_positions(model_centers, local)
-    truth_points = frame.to_earth_centered(centers)
-    errors = estimate_frame.to_earth_centered(
+    truth_points = frame.local_to_earth_centered(centers).points
+    errors = estimate_frame.local_to_earth_centered(
         SimilarityAligner().align(correspondences).similarity.apply(model_centers)
-    )
+    ).points
     # The noise of 40 fixes of 1 to 4 m leaves about 1.5 m; the bogus heights none,
     # in the closed form too, which gives them no weight.
     assert float(np.linalg.norm(errors - truth_points)) / math.sqrt(40.0) < 2.5
     closed_form = SimilarityAligner(solver=ClosedFormSimilaritySolver()).align(
         correspondences
     )
-    errors = estimate_frame.to_earth_centered(
+    errors = estimate_frame.local_to_earth_centered(
         closed_form.similarity.apply(model_centers)
-    )
+    ).points
     assert float(np.linalg.norm(errors - truth_points)) / math.sqrt(40.0) < 2.5
 
 
@@ -174,7 +181,12 @@ def test_priors_validate_their_inputs() -> None:
         _ = GeodeticMeasurements(position, np.array([1.0, np.inf]), np.ones(2))
     priors = PositionPriors(np.array([0, 1]), measurements)
     with pytest.raises(ValueError, match="frame"):
-        _ = priors.to_local(TangentFrame(35.0, 139.0, geodetic_crs=GeodeticCrs.JGD2011))
+        _ = priors.to_local(
+            LocalTangentPlane(
+                GeoCoordinate.from_degrees(35.0, 139.0),
+                geodetic_crs=GeodeticCrs.JGD2011,
+            )
+        )
 
 
 def test_reader_drops_null_island_unless_asked_not_to() -> None:

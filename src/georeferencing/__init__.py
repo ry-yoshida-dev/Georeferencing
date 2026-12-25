@@ -34,14 +34,7 @@ from .control import (
     ResidualStatistics,
     TriangulatedControlPoints,
 )
-from .frames import (
-    EastNorthUpBasis,
-    GeodeticMeasurements,
-    LocalPositions,
-    OriginPlacement,
-    TangentAxes,
-    TangentFrame,
-)
+from .frames import GeodeticMeasurements, LocalPositions
 from .georeference import Georeference
 from .priors import (
     ExifPositionReader,
@@ -74,7 +67,6 @@ __all__ = [
     "ControlPointTriangulator",
     "ControlPoints",
     "CorrespondenceRows",
-    "EastNorthUpBasis",
     "EuclideanResidualCalculator",
     "ExifPositionReader",
     "GeodeticMeasurements",
@@ -87,7 +79,6 @@ __all__ = [
     "LocalPositions",
     "MahalanobisResidualCalculator",
     "MahalanobisSimilaritySolver",
-    "OriginPlacement",
     "PointCorrespondences",
     "PointResiduals",
     "PositionPriors",
@@ -105,8 +96,6 @@ __all__ = [
     "SimilarityMethod",
     "SimilaritySolver",
     "SpatialReference",
-    "TangentAxes",
-    "TangentFrame",
     "TriangulatedControlPoints",
     "VerticalReference",
     "WorldTransformable",

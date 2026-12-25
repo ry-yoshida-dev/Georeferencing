@@ -7,7 +7,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-18T15:00:06.818944Z"
+exclude-newer = "2026-12-18T19:12:32.395922Z"
 exclude-newer-span = "P7D"
 
 [[package]]
@@ -145,7 +145,7 @@ wheels = [
 [[package]]
 name = "geo-coordinate"
 version = "0.0.1"
-source = { git = "https://github.com/ry-yoshida-dev/GeoCoordinate.git#c1f64537b9e265cfe62a89d643d3414570ffdcff" }
+source = { git = "https://github.com/ry-yoshida-dev/GeoCoordinate.git#0665c9009425c801c91790fe5bb1bb969387bb6c" }
 dependencies = [
     { name = "numpy" },
     { name = "pyproj" },
@@ -213,7 +213,7 @@ dependencies = [
 [[package]]
 name = "image-exif-extractor"
 version = "0.0.1"
-source = { git = "https://github.com/ry-yoshida-dev/ImageExifExtractor.git#ef8eb7a26093bc84dc97b882e01666ac853e2a30" }
+source = { git = "https://github.com/ry-yoshida-dev/ImageExifExtractor.git#a77d68c2f015728f7f051f9e3231895cb0cd723e" }
 dependencies = [
     { name = "geo-coordinate" },
     { name = "numpy" },
@@ -337,7 +337,7 @@ wheels = [
 [[package]]
 name = "multi-view-geometry"
 version = "0.1.0"
-source = { git = "https://github.com/ry-yoshida-dev/MultiViewGeometry.git#2d6819d631fdea925ef3f5b5295b4f7cd7fb026c" }
+source = { git = "https://github.com/ry-yoshida-dev/MultiViewGeometry.git#b11fabc91b5db72896459e70f57cf14d6c848d2b" }
 dependencies = [
     { name = "array-type" },
     { name = "numpy" },
@@ -728,7 +728,7 @@ wheels = [
 [[package]]
 name = "sample-consensus"
 version = "0.1.0"
-source = { git = "https://github.com/ry-yoshida-dev/SampleConsensus.git#e68100a637c973e26fe18e0e5b9e7db57d2256fe" }
+source = { git = "https://github.com/ry-yoshida-dev/SampleConsensus.git#52be87dd21e89370ab87e3ebc2cfed767396e319" }
 dependencies = [
     { name = "array-sampling", extra = ["numpy"] },
     { name = "array-type" },

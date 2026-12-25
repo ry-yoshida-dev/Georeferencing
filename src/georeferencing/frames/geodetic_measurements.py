@@ -4,12 +4,15 @@ from dataclasses import dataclass
 
 import numpy as np
 from array_type import BoolArray, Float64Array
-from geo_coordinate import GeodeticCrs, GeodeticPosition
+from geo_coordinate import (
+    GeodeticCrs,
+    GeodeticPosition,
+    LocalTangentPlane,
+    OriginPlacement,
+    TangentAxes,
+)
 
 from .local_positions import LocalPositions
-from .origin_placement import OriginPlacement
-from .tangent import TangentFrame
-from .tangent_axes import TangentAxes
 
 
 @dataclass(frozen=True, eq=False)
@@ -112,9 +115,9 @@ class GeodeticMeasurements:
         self,
         placement: OriginPlacement = OriginPlacement.CENTROID,
         axes: TangentAxes = TangentAxes.EAST_NORTH_UP,
-    ) -> TangentFrame:
+    ) -> LocalTangentPlane:
         """
-        Return a tangent frame centred among the measurements.
+        Return a local tangent plane centred among the measurements.
 
         Parameters
         ----------
@@ -125,8 +128,8 @@ class GeodeticMeasurements:
 
         Returns
         -------
-        TangentFrame
-            The frame on ``geodetic_crs``.
+        LocalTangentPlane
+            The plane on ``geodetic_crs``.
 
         Raises
         ------
@@ -135,19 +138,21 @@ class GeodeticMeasurements:
         """
         if self.count == 0:
             raise ValueError("a frame needs at least one measurement")
-        return TangentFrame.around(self.position, placement, axes, self.geodetic_crs)
+        return LocalTangentPlane.around(
+            self.position, placement, axes, geodetic_crs=self.geodetic_crs
+        )
 
-    def to_local(self, frame: TangentFrame) -> LocalPositions:
+    def to_local(self, frame: LocalTangentPlane) -> LocalPositions:
         """
-        Express the measurements and their accuracy in a tangent frame.
+        Express the measurements and their accuracy in a local tangent plane.
 
         The accuracy of each measurement is rotated exactly from the east-north-up
         axes of its own place into the local axes.
 
         Parameters
         ----------
-        frame : TangentFrame
-            A frame on ``geodetic_crs``.
+        frame : LocalTangentPlane
+            A plane on ``geodetic_crs``.
 
         Returns
         -------
@@ -157,19 +162,21 @@ class GeodeticMeasurements:
         Raises
         ------
         ValueError
-            If the frame is on another datum.
+            If the plane is on another datum or on none.
         """
         if frame.geodetic_crs is not self.geodetic_crs:
+            datum = (
+                "no datum" if frame.geodetic_crs is None else frame.geodetic_crs.label
+            )
             raise ValueError(
-                f"the frame is on {frame.geodetic_crs.label}, "
-                + f"the measurements on {self.geodetic_crs.label}"
+                f"the frame is on {datum}, the measurements on {self.geodetic_crs.label}"
             )
         precision = np.zeros((self.count, 3, 3))
         precision[:, 0, 0] = precision[:, 1, 1] = 1.0 / self.horizontal_sigma**2
         precision[:, 2, 2] = 1.0 / self.vertical_sigma**2
-        rotations = frame.east_north_up_rotations(self.position)
+        rotations = frame.east_north_up_rotations(self.position.coordinates)
         information = rotations @ precision @ np.swapaxes(rotations, 1, 2)
         information = 0.5 * (information + np.swapaxes(information, 1, 2))
         return LocalPositions(
-            positions=frame.from_geodetic(self.position), information=information
+            positions=frame.to_local(self.position), information=information
         )

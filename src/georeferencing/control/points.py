@@ -4,15 +4,15 @@ from dataclasses import dataclass
 
 import numpy as np
 from array_type import BoolArray, Float64Array
-from geo_coordinate import GeodeticCrs, GeodeticPosition
-
-from ..frames import (
-    GeodeticMeasurements,
-    LocalPositions,
+from geo_coordinate import (
+    GeodeticCrs,
+    GeodeticPosition,
+    LocalTangentPlane,
     OriginPlacement,
     TangentAxes,
-    TangentFrame,
 )
+
+from ..frames import GeodeticMeasurements, LocalPositions
 from ..reference import SpatialReference
 
 
@@ -125,14 +125,38 @@ class ControlPoints:
             geodetic_crs=geodetic_crs,
         )
 
+    def measurements_in(self, frame: LocalTangentPlane) -> GeodeticMeasurements:
+        """
+        Return the geodetic positions of the points on the datum of a plane.
+
+        Parameters
+        ----------
+        frame : LocalTangentPlane
+            A plane that carries its datum.
+
+        Returns
+        -------
+        GeodeticMeasurements
+            Latitudes, longitudes, ellipsoidal heights, and standard deviations on
+            the datum of ``frame``.
+
+        Raises
+        ------
+        ValueError
+            If the plane has no datum, so the points cannot be placed in it.
+        """
+        if frame.geodetic_crs is None:
+            raise ValueError("the frame must carry the datum the points are placed on")
+        return self.measurements(frame.geodetic_crs)
+
     def tangent_frame(
         self,
         placement: OriginPlacement = OriginPlacement.CENTROID,
         axes: TangentAxes = TangentAxes.EAST_NORTH_UP,
         geodetic_crs: GeodeticCrs = GeodeticCrs.WGS84,
-    ) -> TangentFrame:
+    ) -> LocalTangentPlane:
         """
-        Return a tangent frame centred among the points.
+        Return a local tangent plane centred among the points.
 
         Parameters
         ----------
@@ -141,12 +165,12 @@ class ControlPoints:
         axes : TangentAxes, default TangentAxes.EAST_NORTH_UP
             Order and direction of the local axes.
         geodetic_crs : GeodeticCrs, default GeodeticCrs.WGS84
-            Datum of the frame.
+            Datum of the plane.
 
         Returns
         -------
-        TangentFrame
-            The frame.
+        LocalTangentPlane
+            The plane.
 
         Raises
         ------
@@ -155,18 +179,23 @@ class ControlPoints:
         """
         return self.measurements(geodetic_crs).tangent_frame(placement, axes)
 
-    def to_local(self, frame: TangentFrame) -> LocalPositions:
+    def to_local(self, frame: LocalTangentPlane) -> LocalPositions:
         """
-        Express the points and their accuracy in a tangent frame.
+        Express the points and their accuracy in a local tangent plane.
 
         Parameters
         ----------
-        frame : TangentFrame
-            The frame.
+        frame : LocalTangentPlane
+            A plane that carries its datum.
 
         Returns
         -------
         LocalPositions
             Positions and information matrices, in the order of ``names``.
+
+        Raises
+        ------
+        ValueError
+            If the plane has no datum.
         """
-        return self.measurements(frame.geodetic_crs).to_local(frame)
+        return self.measurements_in(frame).to_local(frame)

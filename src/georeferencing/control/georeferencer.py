@@ -6,11 +6,10 @@ import numpy as np
 import numpy.typing as npt
 from array_type import BoolArray, Float64Array
 from camera_parameter import BatchCameraParameter, CameraModel
-from geo_coordinate import GeodeticPosition
+from geo_coordinate import GeoCoordinates, LocalTangentPlane
 from rotation import SingleRotation
 
 from ..alignment import PointCorrespondences, SimilarityAligner
-from ..frames import TangentFrame
 from ..georeference import Georeference
 from .accuracy_report import AccuracyReport
 from .observations import ControlPointObservations
@@ -48,7 +47,7 @@ class ControlPointGeoreferencer:
         control: ControlPoints,
         model_points: npt.ArrayLike,
         is_valid: npt.ArrayLike,
-        frame: TangentFrame,
+        frame: LocalTangentPlane,
     ) -> ControlPointGeoreference:
         """
         Fit the georeference to control points known in model coordinates.
@@ -62,8 +61,8 @@ class ControlPointGeoreferencer:
             valid may hold anything finite or NaN.
         is_valid : array_like
             Whether each model point is known, shape (N,).
-        frame : TangentFrame
-            The frame to align in.
+        frame : LocalTangentPlane
+            The plane to align in; it must carry its datum.
 
         Returns
         -------
@@ -73,8 +72,8 @@ class ControlPointGeoreferencer:
         Raises
         ------
         ValueError
-            If the shapes disagree or the valid control points do not determine a
-            transform.
+            If the shapes disagree, the plane has no datum, or the valid control
+            points do not determine a transform.
         """
         points = np.asarray(model_points, dtype=np.float64)
         is_known = np.asarray(is_valid, dtype=np.bool_)
@@ -84,8 +83,7 @@ class ControlPointGeoreferencer:
                 + f"({control.count},), got {points.shape} and {is_known.shape}"
             )
         is_known = is_known & np.all(np.isfinite(points), axis=1)
-        measurements = control.measurements(frame.geodetic_crs)
-        geodetic = measurements.position
+        measurements = control.measurements_in(frame)
         local = measurements.to_local(frame)
         control_indices = np.flatnonzero(is_known & ~control.is_check_point)
         alignment = self.aligner.align(
@@ -96,7 +94,7 @@ class ControlPointGeoreferencer:
         georeference = Georeference(frame, alignment.similarity)
         errors = self._east_north_up_errors(
             frame,
-            geodetic,
+            measurements.position.coordinates,
             georeference.to_local(np.where(is_known[:, np.newaxis], points, 0.0))
             - local.positions,
         )
@@ -128,7 +126,7 @@ class ControlPointGeoreferencer:
         control: ControlPoints,
         cameras: BatchCameraParameter[M, S],
         observations: ControlPointObservations,
-        frame: TangentFrame,
+        frame: LocalTangentPlane,
     ) -> ControlPointGeoreference:
         """
         Triangulate control points from image observations, then fit the georeference.
@@ -141,8 +139,8 @@ class ControlPointGeoreferencer:
             Cameras of the reconstruction, in model coordinates.
         observations : ControlPointObservations
             Marked pixels of the points, indexed into ``control``.
-        frame : TangentFrame
-            The frame to align in.
+        frame : LocalTangentPlane
+            The plane to align in; it must carry its datum.
 
         Returns
         -------
@@ -152,8 +150,8 @@ class ControlPointGeoreferencer:
         Raises
         ------
         ValueError
-            If an index is out of range or the triangulated control points do not
-            determine a transform.
+            If an index is out of range, the plane has no datum, or the triangulated
+            control points do not determine a transform.
         """
         triangulated = self.triangulator.triangulate(
             cameras, observations, control.count
@@ -165,10 +163,12 @@ class ControlPointGeoreferencer:
 
     @staticmethod
     def _east_north_up_errors(
-        frame: TangentFrame, geodetic: GeodeticPosition, local_errors: Float64Array
+        frame: LocalTangentPlane,
+        coordinates: GeoCoordinates,
+        local_errors: Float64Array,
     ) -> Float64Array:
         """Rotate local errors into the east-north-up axes of each surveyed point."""
-        rotations = frame.east_north_up_rotations(geodetic)
+        rotations = frame.east_north_up_rotations(coordinates)
         return (np.swapaxes(rotations, 1, 2) @ local_errors[:, :, np.newaxis])[:, :, 0]
 
     @staticmethod

@@ -13,7 +13,12 @@ from camera_parameter import (
     SingleExtrinsic,
     SingleIntrinsic,
 )
-from geo_coordinate import JapanPlaneRectangularZone
+from geo_coordinate import (
+    GeoCoordinate,
+    GeodeticCrs,
+    JapanPlaneRectangularZone,
+    LocalTangentPlane,
+)
 from handedness_rotation import SingleHandedRotation
 from rotation import RotationMatrices, RotationMatrix
 
@@ -23,7 +28,6 @@ from georeferencing import (
     ControlPoints,
     Similarity,
     SpatialReference,
-    TangentFrame,
     VerticalReference,
 )
 
@@ -36,7 +40,7 @@ NADIR = np.array([[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]])
 class ControlScene:
     """Nadir images of surveyed ground points, with the reconstruction in a model frame."""
 
-    frame: TangentFrame
+    frame: LocalTangentPlane
     truth: Similarity
     local_points: Float64Array
     model_cameras: BatchCameraParameter[PinholeCameraModel, RotationMatrix]
@@ -52,7 +56,11 @@ class ControlScene:
         seed: int = 0,
     ) -> ControlScene:
         generator = np.random.default_rng(seed)
-        frame = TangentFrame(35.68, 139.77, 40.0)
+        frame = LocalTangentPlane(
+            GeoCoordinate.from_degrees(35.68, 139.77),
+            40.0,
+            geodetic_crs=GeodeticCrs.WGS84,
+        )
         local_points = np.column_stack(
             [generator.uniform(-150.0, 150.0, (8, 2)), generator.uniform(0.0, 20.0, 8)]
         )
@@ -94,7 +102,7 @@ class ControlScene:
             JapanPlaneRectangularZone(9),
             VerticalReference.orthometric(ConstantGeoidUndulation(36.7)),
         )
-        coordinates = reference.from_geodetic(frame.to_geodetic(surveyed))
+        coordinates = reference.from_geodetic(frame.from_local(surveyed))
         control = ControlPoints(
             names=tuple(f"GCP{index}" for index in range(8)),
             coordinates=coordinates,

@@ -9,7 +9,7 @@ from array_type import BoolArray, Float64Array, IndexArray
 @dataclass(frozen=True, eq=False)
 class LocalPositions:
     """
-    Measured positions in a tangent frame, with the information of each measurement.
+    Measured positions in a local tangent plane, with the information of each measurement.
 
     Information matrices, the inverses of covariances, express accuracy here because
     they stay finite when a direction is not measured at all: a GPS fix without

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Camera position priors from the GPS tags of images, with the accuracy of every fix, ready to align a reconstruction in a tangent frame.
+Camera position priors from the GPS tags of images, with the accuracy of every fix, ready to align a reconstruction in a local tangent plane.
 
 ## Components
 
