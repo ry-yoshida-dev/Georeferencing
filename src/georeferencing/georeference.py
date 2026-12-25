@@ -117,6 +117,60 @@ class Georeference:
             self.to_geodetic(points), self.frame.geodetic_crs
         )
 
+    def from_earth_centered(self, points: npt.ArrayLike) -> Float64Array:
+        """
+        Convert Earth-centred coordinates to model coordinates.
+
+        Parameters
+        ----------
+        points : array_like
+            X, Y, and Z in meters, shape (..., 3).
+
+        Returns
+        -------
+        Float64Array
+            Model coordinates, shape (..., 3).
+        """
+        return self.from_local(self.frame.from_earth_centered(points))
+
+    def from_geodetic(self, position: GeodeticPosition) -> Float64Array:
+        """
+        Convert geodetic positions on the frame's datum to model coordinates.
+
+        Parameters
+        ----------
+        position : GeodeticPosition
+            Latitudes, longitudes, and ellipsoidal heights.
+
+        Returns
+        -------
+        Float64Array
+            Model coordinates, shape (N, 3).
+        """
+        return self.from_local(self.frame.from_geodetic(position))
+
+    def from_world(
+        self, coordinates: npt.ArrayLike, spatial_reference: SpatialReference
+    ) -> Float64Array:
+        """
+        Convert world coordinates of a spatial reference to model coordinates.
+
+        Parameters
+        ----------
+        coordinates : array_like
+            World coordinates, shape (N, 3).
+        spatial_reference : SpatialReference
+            CRS and height reference of the coordinates.
+
+        Returns
+        -------
+        Float64Array
+            Model coordinates, shape (N, 3).
+        """
+        return self.from_geodetic(
+            spatial_reference.to_geodetic(coordinates, self.frame.geodetic_crs)
+        )
+
     def transform_camera[C: WorldTransformable](self, camera: C) -> C:
         """
         Pose cameras of the reconstruction in the local frame.

@@ -197,6 +197,20 @@ def test_georeference_converts_model_coordinates() -> None:
         scene.frame.to_earth_centered(scene.local_points),
         atol=1e-6,
     )
+    np.testing.assert_allclose(
+        georeference.from_earth_centered(georeference.to_earth_centered(model)),
+        model,
+        atol=1e-6,
+    )
+    np.testing.assert_allclose(
+        georeference.from_geodetic(georeference.to_geodetic(model)), model, atol=1e-6
+    )
+    reference = scene.control.spatial_reference
+    world = georeference.to_world(model, reference)
+    np.testing.assert_allclose(world, scene.control.coordinates, atol=1e-6)
+    np.testing.assert_allclose(
+        georeference.from_world(world, reference), model, atol=1e-6
+    )
     cameras = georeference.transform_camera(scene.model_cameras)
     np.testing.assert_allclose(
         cameras.project(scene.local_points).pixels,
