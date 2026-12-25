@@ -48,7 +48,9 @@ exclude-newer = "7 days"
 [dependency-groups]
 dev = [
     "basedpyright>=1.40.2",
+    "handedness-rotation @ git+https://github.com/ry-yoshida-dev/HandednessRotation.git@v0.1.0",
     "mypy>=2.4.1",
+    "pyproj>=3.6",
     "pytest>=8.0",
     "ruff>=0.17.3",
 ]

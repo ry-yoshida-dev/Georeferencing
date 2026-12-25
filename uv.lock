@@ -7,7 +7,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-18T19:12:40.891008Z"
+exclude-newer = "2026-12-18T19:12:42.602201Z"
 exclude-newer-span = "P7D"
 
 [[package]]
@@ -170,7 +170,9 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "basedpyright" },
+    { name = "handedness-rotation" },
     { name = "mypy" },
+    { name = "pyproj" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -190,7 +192,9 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "basedpyright", specifier = ">=1.40.2" },
+    { name = "handedness-rotation", git = "https://github.com/ry-yoshida-dev/HandednessRotation.git?rev=v0.1.0" },
     { name = "mypy", specifier = ">=2.4.1" },
+    { name = "pyproj", specifier = ">=3.6" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "ruff", specifier = ">=0.17.3" },
 ]
@@ -816,7 +820,7 @@ wheels = [
 [[package]]
 name = "units"
 version = "0.1.0"
-source = { git = "https://github.com/ry-yoshida-dev/Units.git#a0bc7aab29850175234246c9fd988ff4ee57c25f" }
+source = { git = "https://github.com/ry-yoshida-dev/Units.git?rev=main#a0bc7aab29850175234246c9fd988ff4ee57c25f" }
 dependencies = [
     { name = "array-type" },
     { name = "numpy" },
