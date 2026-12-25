@@ -15,7 +15,7 @@ from geo_coordinate import (
     PlaneProjection,
 )
 
-from .vertical_reference import VerticalReference
+from .vertical import VerticalReference
 
 
 @dataclass(frozen=True, eq=False)

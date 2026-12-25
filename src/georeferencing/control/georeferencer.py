@@ -13,11 +13,11 @@ from ..alignment import PointCorrespondences, SimilarityAligner
 from ..frames import TangentFrame
 from ..georeference import Georeference
 from .accuracy_report import AccuracyReport
-from .control_point_georeference import ControlPointGeoreference
-from .control_point_observations import ControlPointObservations
-from .control_point_triangulator import ControlPointTriangulator
-from .control_points import ControlPoints
+from .observations import ControlPointObservations
 from .point_residuals import PointResiduals
+from .points import ControlPoints
+from .result import ControlPointGeoreference
+from .triangulator import ControlPointTriangulator
 
 
 @dataclass(frozen=True)

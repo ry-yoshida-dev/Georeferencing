@@ -12,7 +12,7 @@ from PIL.ExifTags import GPS
 from ..reference import VerticalReference
 from .gps_measure_mode import GpsMeasureMode
 from .gps_uncertainty import GpsUncertainty
-from .position_priors import PositionPriors
+from .positions import PositionPriors
 
 
 @dataclass(frozen=True)

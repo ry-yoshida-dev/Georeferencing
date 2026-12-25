@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from .alignment_constraints import AlignmentConstraints
+from .constraints import AlignmentConstraints
 from .point_correspondences import PointCorrespondences
 from .similarity import Similarity
 

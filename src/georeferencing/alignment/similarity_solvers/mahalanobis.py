@@ -7,7 +7,7 @@ import numpy as np
 from array_type import Float64Array
 from rotation import RotationMatrix, RotationVector
 
-from ..alignment_constraints import AlignmentConstraints
+from ..constraints import AlignmentConstraints
 from ..point_correspondences import PointCorrespondences
 from ..rotation_constraint import RotationConstraint
 from ..scale_constraint import ScaleConstraint

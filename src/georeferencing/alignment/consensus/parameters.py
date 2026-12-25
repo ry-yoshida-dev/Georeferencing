@@ -5,14 +5,14 @@ from dataclasses import dataclass, field
 import numpy as np
 from sample_consensus import ConsensusResult, SACRunner, TerminationCriterion
 
-from ..alignment_constraints import AlignmentConstraints
+from ..constraints import AlignmentConstraints
 from ..point_correspondences import PointCorrespondences
 from ..similarity import Similarity
 from ..similarity_solvers.closed_form import ClosedFormSimilaritySolver
-from .consensus_evaluator import ConsensusEvaluator
-from .consensus_residual import ConsensusResidual
-from .consensus_sampling import ConsensusSampling
-from .similarity_consensus_solver import SimilarityConsensusSolver
+from .evaluator import ConsensusEvaluator
+from .residual import ConsensusResidual
+from .sampling import ConsensusSampling
+from .similarity_solver import SimilarityConsensusSolver
 
 
 def _termination() -> TerminationCriterion:

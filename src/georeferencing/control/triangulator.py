@@ -7,7 +7,7 @@ from camera_parameter import BatchCameraParameter, CameraModel
 from multi_view_geometry import RayTriangulator, TriangulationMethod, ViewRays
 from rotation import SingleRotation
 
-from .control_point_observations import ControlPointObservations
+from .observations import ControlPointObservations
 from .triangulated_control_points import TriangulatedControlPoints
 
 

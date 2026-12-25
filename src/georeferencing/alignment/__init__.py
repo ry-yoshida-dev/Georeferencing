@@ -1,5 +1,3 @@
-from .alignment_constraints import AlignmentConstraints
-from .alignment_result import AlignmentResult
 from .consensus import (
     ConsensusEvaluator,
     ConsensusResidual,
@@ -10,7 +8,9 @@ from .consensus import (
     RobustAlignmentParameters,
     SimilarityConsensusSolver,
 )
+from .constraints import AlignmentConstraints
 from .point_correspondences import PointCorrespondences
+from .result import AlignmentResult
 from .rotation_constraint import RotationConstraint
 from .scale_constraint import ScaleConstraint
 from .scale_estimator import ScaleEstimator

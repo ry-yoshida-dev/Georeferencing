@@ -7,7 +7,7 @@ import numpy.typing as npt
 from array_type import Float64Array
 
 from .geoid_undulation import GeoidUndulation
-from .height_reference import HeightReference
+from .height import HeightReference
 
 
 @dataclass(frozen=True, eq=False)

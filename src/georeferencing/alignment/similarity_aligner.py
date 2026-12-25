@@ -5,10 +5,10 @@ from dataclasses import dataclass, field
 import numpy as np
 from array_type import BoolArray
 
-from .alignment_constraints import AlignmentConstraints
-from .alignment_result import AlignmentResult
-from .consensus.robust_alignment_parameters import RobustAlignmentParameters
+from .consensus.parameters import RobustAlignmentParameters
+from .constraints import AlignmentConstraints
 from .point_correspondences import PointCorrespondences
+from .result import AlignmentResult
 from .similarity import Similarity
 from .similarity_solver import SimilaritySolver
 from .similarity_solvers.mahalanobis import MahalanobisSimilaritySolver
