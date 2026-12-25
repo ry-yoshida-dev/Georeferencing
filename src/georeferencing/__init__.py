@@ -19,6 +19,7 @@ from .priors import (
     PositionPriorGeoreference,
     PositionPriorGeoreferencer,
     PositionPriors,
+    RtkAcceptance,
 )
 from .reference import (
     ConstantGeoidUndulation,
@@ -30,6 +31,7 @@ from .reference import (
 )
 
 __all__ = [
+    "RtkAcceptance",
     "AntennaLeverArm",
     "CameraPriors",
     "PositionPriorGeoreference",

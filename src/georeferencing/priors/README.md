@@ -8,9 +8,10 @@ Camera position priors from the GPS tags of images, with the accuracy of every f
 
 | Component | Description |
 |---|---|
-| [exif_position_reader.py](exif_position_reader.py) | `ExifPositionReader`: positions, heights, and accuracies from Exif GPS tags |
+| [exif_position_reader.py](exif_position_reader.py) | `ExifPositionReader`: positions, heights, and accuracies from Exif GPS tags and DJI RTK records, checked against the recorded map datum |
 | [positions.py](positions.py) | `PositionPriors`: measured geodetic positions of some images, indexed into the image list |
-| [gps_uncertainty.py](gps_uncertainty.py) | `GpsUncertainty`: standard deviations from the reported error, the dilution of precision, or a default |
+| [gps_uncertainty.py](gps_uncertainty.py) | `GpsUncertainty`: standard deviations from RTK records, the reported error, the dilution of precision, or a default |
+| [rtk_acceptance.py](rtk_acceptance.py) | `RtkAcceptance`: which RTK solutions keep the accuracy they report |
 | [positioning_error_convention.py](positioning_error_convention.py) | `PositioningErrorConvention`: statistical meaning of a reported horizontal error |
 | [gps_measure_mode.py](gps_measure_mode.py) | `GpsMeasureMode`: 2D or 3D fix |
 | [camera_priors.py](camera_priors.py) | `CameraPriors`: cameras of a reconstruction paired with the measured positions of their antennas |

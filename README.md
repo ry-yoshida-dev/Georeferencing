@@ -11,6 +11,7 @@ Georeferencing places 3D reconstructions in the world. It converts world coordin
 | `ConsensusEvaluator` (SampleConsensus) | `MAGSAC_PLUS_PLUS`, `MSAC`, `RANSAC`, `LMEDS` |
 | `HeightReference` | `ELLIPSOIDAL`, `ORTHOMETRIC` (with a geoid) |
 | `PositioningErrorConvention` | `RADIUS_68`, `ONE_SIGMA`, `DISTANCE_ROOT_MEAN_SQUARE`, `CIRCULAR_ERROR_PROBABLE`, `RADIUS_95` |
+| `RtkAcceptance` | `FIXED`, `ANY_STATUS` |
 
 ## Installation
 

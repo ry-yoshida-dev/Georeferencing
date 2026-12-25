@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from image_exif_extractor import ExifEntry, ExifIFD, ExifMetadata, ExifValue
+from image_exif_extractor import ExifEntry, ExifIFD, ExifMetadata, ExifValue, XmpPacket
 from PIL.ExifTags import GPS
 
 
@@ -17,6 +17,8 @@ class ExifImage:
     positioning_error: float | None = None
     dilution: float | None = None
     measure_mode: str | None = None
+    map_datum: str | None = None
+    rtk: tuple[float, float, float, int] | None = None
 
     @staticmethod
     def _sexagesimal(degrees: float) -> tuple[ExifValue, ...]:
@@ -63,4 +65,16 @@ class ExifImage:
             entries.append(
                 ExifEntry(ExifIFD.GPS, GPS.GPSMeasureMode, self.measure_mode)
             )
-        return ExifMetadata(path=Path(name), entries=tuple(entries))
+        if self.map_datum is not None:
+            entries.append(ExifEntry(ExifIFD.GPS, GPS.GPSMapDatum, self.map_datum))
+        return ExifMetadata(path=Path(name), entries=tuple(entries), xmp=self._xmp())
+
+    def _xmp(self) -> XmpPacket | None:
+        if self.rtk is None:
+            return None
+        north, east, height, flag = self.rtk
+        return XmpPacket(
+            text='<rdf:Description xmlns:drone-dji="http://www.dji.com/drone-dji/1.0/" '
+            + f'drone-dji:RtkStdLat="{north}" drone-dji:RtkStdLon="{east}" '
+            + f'drone-dji:RtkStdHgt="{height}" drone-dji:RtkFlag="{flag}"/>'
+        )

@@ -19,6 +19,7 @@ from georeferencing import (
     GpsUncertainty,
     PositioningErrorConvention,
     PositionPriors,
+    RtkAcceptance,
     VerticalReference,
 )
 
@@ -216,3 +217,46 @@ def test_reader_without_any_altitude_leaves_heights_free() -> None:
 def test_reader_refuses_a_geoid_on_another_ellipsoid() -> None:
     with pytest.raises(ValueError, match="ellipsoids differ"):
         _ = ExifPositionReader(GEOID, geodetic_crs=GeodeticCrs.TOKYO)
+
+
+def test_rtk_records_give_the_accuracy_of_fixed_solutions() -> None:
+    images = [
+        ExifImage(35.0, 139.0, 50.0, positioning_error=3.0, rtk=(0.03, 0.04, 0.05, 50)),
+        ExifImage(
+            35.0, 139.001, 50.0, positioning_error=3.0, rtk=(0.03, 0.04, 0.05, 34)
+        ),
+        ExifImage(35.0, 139.002, 50.0, rtk=(0.001, 0.001, 0.002, 50)),
+    ]
+    metadata = [image.metadata() for image in images]
+    measurements = ExifPositionReader(GEOID).read(metadata).measurements
+    reported = 3.0 / PositioningErrorConvention.RADIUS_68.sigma_ratio
+    np.testing.assert_allclose(
+        measurements.horizontal_sigma, [math.sqrt(0.00125), reported, 0.01]
+    )
+    np.testing.assert_allclose(
+        measurements.vertical_sigma, [0.05, 1.5 * reported, 0.01]
+    )
+    trusting = ExifPositionReader(
+        GEOID, GpsUncertainty(rtk_acceptance=RtkAcceptance.ANY_STATUS)
+    ).read(metadata)
+    np.testing.assert_allclose(
+        trusting.measurements.horizontal_sigma[1:2], [math.sqrt(0.00125)]
+    )
+    with pytest.raises(ValueError, match="rtk_sigma_floor"):
+        _ = GpsUncertainty(rtk_sigma_floor=0.0)
+
+
+def test_reader_checks_the_recorded_map_datum() -> None:
+    tokyo = [ExifImage(35.0, 139.0, 50.0, map_datum="TOKYO").metadata()]
+    with pytest.raises(ValueError, match="Tokyo Datum"):
+        _ = ExifPositionReader(GEOID).read(tokyo)
+    unchecked = ExifPositionReader(GEOID, is_map_datum_checked=False).read(tokyo)
+    assert unchecked.count == 1
+    known = [
+        ExifImage(35.0, 139.0, 50.0, map_datum="WGS-84").metadata(),
+        ExifImage(35.0, 139.0, 50.0, map_datum="local survey").metadata(),
+    ]
+    assert ExifPositionReader(GEOID).read(known).count == 2
+    jgd = [ExifImage(35.0, 139.0, 50.0, map_datum="JGD2011").metadata()]
+    reader = ExifPositionReader(GEOID, geodetic_crs=GeodeticCrs.JGD2011)
+    assert reader.read(jgd).measurements.geodetic_crs is GeodeticCrs.JGD2011

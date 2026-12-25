@@ -22,27 +22,37 @@ class ExifPositionReader:
     Reads camera position priors from the GPS tags of images.
 
     Latitude, longitude, and altitude come from ImageExifExtractor's
-    ``gps_coordinate``; the accuracy from ``GPSHPositioningError``, ``GPSDOP``, and
-    ``GPSMeasureMode`` (see `GpsUncertainty`). Images without a latitude and
-    longitude, or by default with the null position (0, 0), get no prior. An image without an altitude, or with a 2D fix, gets a
-    placeholder height, the median of the others, with an infinite vertical
-    standard deviation, so it constrains the horizontal position only.
+    ``gps_coordinate``; the accuracy from the RTK standard deviations DJI drones
+    record in XMP, ``GPSHPositioningError``, ``GPSDOP``, and ``GPSMeasureMode`` (see
+    `GpsUncertainty`). Images without a latitude and longitude, or by default with
+    the null position (0, 0), get no prior. An image without an altitude, or with a
+    2D fix, gets a placeholder height, the median of the others, with an infinite
+    vertical standard deviation, so it constrains the horizontal position only.
 
     Parameters
     ----------
     altitude : VerticalReference
         Meaning of ``GPSAltitude``. The Exif standard defines it above sea level,
         so `VerticalReference.orthometric` with the geoid of the area is correct for
-        conforming writers (phones, most drones); some writers store ellipsoidal
-        heights, which `VerticalReference.ellipsoidal` declares. There is no default,
-        because a wrong guess shifts every height by the geoid height, tens of meters.
+        conforming writers such as phones; other writers store ellipsoidal heights,
+        which `VerticalReference.ellipsoidal` declares. DJI drones differ by model and
+        firmware: RTK models write the ellipsoidal height of their RTK solution (as
+        in their MRK files) unless set to write heights above EGM96, as DJI Pilot 2
+        offers, while older consumer models write a barometric or EGM96 altitude.
+        There is no default, because a wrong guess shifts every height by the geoid
+        height, tens of meters.
     uncertainty : GpsUncertainty, default GpsUncertainty()
         How the accuracy of each fix is derived.
     geodetic_crs : GeodeticCrs, default GeodeticCrs.WGS84
-        Datum of the recorded coordinates, WGS 84 for GNSS.
+        Datum of the recorded coordinates: WGS 84 for GNSS alone, the datum of the
+        correction service for RTK, such as JGD2011 for Japanese network RTK.
     is_null_island_dropped : bool, default True
         Whether a latitude and longitude of exactly zero, which receivers and apps
         write when they have no fix, is treated as no position.
+    is_map_datum_checked : bool, default True
+        Whether an image whose ``GPSMapDatum`` names a datum other than
+        ``geodetic_crs`` is refused. Writers that always record ``WGS-84``, whatever
+        the correction service of their RTK, need this off.
 
     Raises
     ------
@@ -55,6 +65,7 @@ class ExifPositionReader:
     uncertainty: GpsUncertainty = field(default_factory=GpsUncertainty)
     geodetic_crs: GeodeticCrs = GeodeticCrs.WGS84
     is_null_island_dropped: bool = True
+    is_map_datum_checked: bool = True
 
     def __post_init__(self) -> None:
         """Check that the altitudes reach the ellipsoid of the coordinates."""
@@ -77,7 +88,8 @@ class ExifPositionReader:
         Raises
         ------
         ValueError
-            If a GPS tag is malformed or a place lies outside the geoid.
+            If a GPS or RTK tag is malformed, a recorded map datum differs from
+            ``geodetic_crs``, or a place lies outside the geoid.
         """
         indices: list[int] = []
         latitudes: list[Float64Array] = []
@@ -93,14 +105,17 @@ class ExifPositionReader:
                 and not np.any(coordinate.longitude.degree)
             ):
                 continue
+            self._check_map_datum(image, index)
             mode_text = image.find_text(ExifIFD.GPS, GPS.GPSMeasureMode)
             is_height_measured = coordinate.altitude is not None and (
                 mode_text is None
                 or GpsMeasureMode(mode_text.strip()).is_height_measured
             )
-            sigma = self.uncertainty.horizontal_sigma(
+            horizontal_sigma, vertical_sigma = self.uncertainty.standard_deviations(
                 image.find_number(ExifIFD.GPS, GPS.GPSHPositioningError),
                 image.find_number(ExifIFD.GPS, GPS.GPSDOP),
+                image.rtk_accuracy,
+                is_height_measured,
             )
             indices.append(index)
             latitudes.append(coordinate.latitude.degree.astype(np.float64))
@@ -112,8 +127,8 @@ class ExifPositionReader:
                 if coordinate.altitude is not None and is_height_measured
                 else np.nan
             )
-            horizontal.append(sigma)
-            vertical.append(self.uncertainty.vertical_sigma(sigma, is_height_measured))
+            horizontal.append(horizontal_sigma)
+            vertical.append(vertical_sigma)
         latitude = np.concatenate(latitudes) if latitudes else np.zeros(0)
         longitude = np.concatenate(longitudes) if longitudes else np.zeros(0)
         heights = self._ellipsoidal_heights(latitude, longitude, np.array(altitudes))
@@ -131,6 +146,17 @@ class ExifPositionReader:
                 geodetic_crs=self.geodetic_crs,
             ),
         )
+
+    def _check_map_datum(self, image: ExifMetadata, index: int) -> None:
+        """Refuse an image recorded on another known datum."""
+        if not self.is_map_datum_checked or image.gps_map_datum is None:
+            return
+        recorded = image.gps_map_datum.geodetic_crs
+        if recorded is not None and recorded is not self.geodetic_crs:
+            raise ValueError(
+                f"image {index} records its position on {recorded.label}, "
+                + f"not on {self.geodetic_crs.label}"
+            )
 
     def _ellipsoidal_heights(
         self, latitude: Float64Array, longitude: Float64Array, altitudes: Float64Array

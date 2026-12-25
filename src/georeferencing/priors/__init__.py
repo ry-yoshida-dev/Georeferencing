@@ -7,6 +7,7 @@ from .lever_arm import AntennaLeverArm
 from .positioning_error_convention import PositioningErrorConvention
 from .positions import PositionPriors
 from .result import PositionPriorGeoreference
+from .rtk_acceptance import RtkAcceptance
 
 __all__ = [
     "AntennaLeverArm",
@@ -18,4 +19,5 @@ __all__ = [
     "PositionPriorGeoreferencer",
     "PositionPriors",
     "PositioningErrorConvention",
+    "RtkAcceptance",
 ]
