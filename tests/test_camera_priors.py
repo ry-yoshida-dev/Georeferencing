@@ -1,0 +1,150 @@
+import numpy as np
+import pytest
+from array_type import Float64Array
+from geo_coordinate import GeodeticCrs
+
+from georeferencing import (
+    AntennaLeverArm,
+    CameraPriors,
+    ControlPointGeoreferencer,
+    GeodeticMeasurements,
+    PositionPriorGeoreferencer,
+    PositionPriors,
+)
+
+from .control_scene import ControlScene
+
+OFFSET = np.array([0.1, -0.2, 0.3])
+CHECK = np.array([False, False, False, True, True, True, True, True])
+
+
+def measured_antennas(scene: ControlScene, offset: Float64Array) -> PositionPriors:
+    local_cameras = scene.truth.transform_camera(scene.model_cameras)
+    count = len(local_cameras)
+    antennas = local_cameras.extrinsic.transform_points_to_world(
+        np.broadcast_to(offset, (count, 1, 3))
+    )[:, 0]
+    measurements = GeodeticMeasurements(
+        scene.frame.from_local(np.asarray(antennas, dtype=np.float64)),
+        np.full(count, 0.02),
+        np.full(count, 0.03),
+    )
+    return PositionPriors(np.arange(count), measurements)
+
+
+def test_lever_arm_places_the_antenna_beside_the_camera() -> None:
+    scene = ControlScene.generate()
+    priors = measured_antennas(scene, OFFSET)
+    exact = PositionPriorGeoreferencer().georeference(
+        CameraPriors(scene.model_cameras, priors, AntennaLeverArm(OFFSET)), scene.frame
+    )
+    np.testing.assert_allclose(exact.cameras.errors, 0.0, atol=1e-6)
+    assert exact.georeference.similarity.scale == pytest.approx(
+        scene.truth.scale, rel=1e-9
+    )
+    assert exact.cameras.names == ("0", "1", "2", "3", "4", "5")
+    # The nadir cameras share their attitude, so the misplaced antennas shift the
+    # whole reconstruction instead of showing in the camera errors.
+    model = scene.truth.inverse.apply(scene.local_points)
+    np.testing.assert_allclose(
+        exact.georeference.to_local(model), scene.local_points, atol=1e-6
+    )
+    ignored = PositionPriorGeoreferencer().georeference(
+        CameraPriors(scene.model_cameras, priors), scene.frame
+    )
+    shift = ignored.georeference.to_local(model) - scene.local_points
+    np.testing.assert_allclose(
+        np.linalg.norm(shift, axis=1), np.linalg.norm(OFFSET), rtol=1e-6
+    )
+
+
+def test_wrong_fixes_are_rejected_and_reported() -> None:
+    scene = ControlScene.generate()
+    priors = measured_antennas(scene, np.zeros(3))
+    position = priors.measurements.position
+    heights = position.ellipsoidal_height.copy()
+    heights[2] += 15.0
+    wrong = PositionPriors(
+        priors.image_indices,
+        GeodeticMeasurements(
+            type(position)(position.coordinates, heights),
+            priors.measurements.horizontal_sigma,
+            priors.measurements.vertical_sigma,
+        ),
+    )
+    result = PositionPriorGeoreferencer().georeference(
+        CameraPriors(scene.model_cameras, wrong)
+    )
+    np.testing.assert_array_equal(
+        result.cameras.is_inlier, np.not_equal(np.arange(6), 2)
+    )
+    assert result.cameras.errors[2, 2] == pytest.approx(-15.0, abs=1e-3)
+    statistics = result.cameras.statistics
+    assert statistics is not None and statistics.count == 5
+    assert statistics.total_root_mean_square < 1e-6
+
+
+def test_control_points_and_camera_positions_are_fitted_together() -> None:
+    scene = ControlScene.generate(is_check_point=CHECK)
+    camera_priors = CameraPriors(
+        scene.model_cameras,
+        measured_antennas(scene, OFFSET),
+        AntennaLeverArm(OFFSET),
+    )
+    result = ControlPointGeoreferencer().georeference_observations(
+        scene.control,
+        scene.model_cameras,
+        scene.observations,
+        scene.frame,
+        camera_priors,
+    )
+    assert len(result.alignment.is_inlier) == 3 + 6
+    cameras = result.report.cameras
+    assert cameras is not None
+    np.testing.assert_allclose(cameras.errors, 0.0, atol=1e-5)
+    np.testing.assert_allclose(result.report.check.errors, 0.0, atol=1e-5)
+    alone = ControlPointGeoreferencer().georeference_observations(
+        scene.control, scene.model_cameras, scene.observations, scene.frame
+    )
+    assert alone.report.cameras is None
+
+
+def test_camera_priors_validate_their_inputs() -> None:
+    scene = ControlScene.generate()
+    priors = measured_antennas(scene, np.zeros(3))
+    with pytest.raises(ValueError, match="cameras"):
+        _ = CameraPriors(scene.model_cameras[:3], priors)
+    with pytest.raises(ValueError, match="offset"):
+        _ = AntennaLeverArm(np.zeros(2))
+    with pytest.raises(ValueError, match="iterations"):
+        _ = AntennaLeverArm(iterations=0)
+    with pytest.raises(ValueError, match="scale"):
+        _ = AntennaLeverArm().antenna_points(scene.model_cameras.extrinsic, 0.0)
+    jgd = CameraPriors(
+        scene.model_cameras,
+        PositionPriors(
+            priors.image_indices,
+            GeodeticMeasurements(
+                priors.measurements.position,
+                priors.measurements.horizontal_sigma,
+                priors.measurements.vertical_sigma,
+                GeodeticCrs.JGD2011,
+            ),
+        ),
+    )
+    with pytest.raises(ValueError, match="frame"):
+        _ = PositionPriorGeoreferencer().georeference(jgd, scene.frame)
+
+
+def test_priors_move_to_the_datum_of_the_control_points() -> None:
+    scene = ControlScene.generate()
+    priors = measured_antennas(scene, np.zeros(3))
+    moved = priors.on(GeodeticCrs.JGD2011)
+    assert moved.measurements.geodetic_crs is GeodeticCrs.JGD2011
+    assert priors.on(GeodeticCrs.WGS84) is not moved
+    np.testing.assert_array_equal(
+        moved.measurements.position.ellipsoidal_height,
+        priors.measurements.position.ellipsoidal_height,
+    )
+    with pytest.raises(ValueError, match="ellipsoids differ"):
+        _ = priors.on(GeodeticCrs.TOKYO)

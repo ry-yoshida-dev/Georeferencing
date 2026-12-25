@@ -2,7 +2,7 @@
 
 ## Overview
 
-Camera position priors from the GPS tags of images, with the accuracy of every fix, ready to align a reconstruction in a local tangent plane.
+Camera position priors from the GPS tags of images, with the accuracy of every fix, and the georeference of a reconstruction fitted to them.
 
 ## Components
 
@@ -13,3 +13,7 @@ Camera position priors from the GPS tags of images, with the accuracy of every f
 | [gps_uncertainty.py](gps_uncertainty.py) | `GpsUncertainty`: standard deviations from the reported error, the dilution of precision, or a default |
 | [positioning_error_convention.py](positioning_error_convention.py) | `PositioningErrorConvention`: statistical meaning of a reported horizontal error |
 | [gps_measure_mode.py](gps_measure_mode.py) | `GpsMeasureMode`: 2D or 3D fix |
+| [camera_priors.py](camera_priors.py) | `CameraPriors`: cameras of a reconstruction paired with the measured positions of their antennas |
+| [lever_arm.py](lever_arm.py) | `AntennaLeverArm`: offset of the GNSS antenna from the camera centre |
+| [georeferencer.py](georeferencer.py) | `PositionPriorGeoreferencer`: fits the georeference to the priors and reports the error of each camera |
+| [result.py](result.py) | `PositionPriorGeoreference`: the georeference, the fit, and the camera errors |

@@ -10,10 +10,14 @@ from .control import (
 from .frames import GeodeticMeasurements, LocalPositions
 from .georeference import Georeference
 from .priors import (
+    AntennaLeverArm,
+    CameraPriors,
     ExifPositionReader,
     GpsMeasureMode,
     GpsUncertainty,
     PositioningErrorConvention,
+    PositionPriorGeoreference,
+    PositionPriorGeoreferencer,
     PositionPriors,
 )
 from .reference import (
@@ -26,6 +30,10 @@ from .reference import (
 )
 
 __all__ = [
+    "AntennaLeverArm",
+    "CameraPriors",
+    "PositionPriorGeoreference",
+    "PositionPriorGeoreferencer",
     "AccuracyReport",
     "ConstantGeoidUndulation",
     "ControlPointGeoreference",

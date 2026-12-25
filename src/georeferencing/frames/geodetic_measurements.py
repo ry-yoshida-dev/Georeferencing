@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 from array_type import BoolArray, Float64Array
 from geo_coordinate import (
+    DatumTransformation,
     GeodeticCrs,
     GeodeticPosition,
     LocalTangentPlane,
@@ -12,6 +13,7 @@ from geo_coordinate import (
     TangentAxes,
 )
 
+from ..reference import VerticalReference
 from .local_positions import LocalPositions
 
 
@@ -129,6 +131,44 @@ class GeodeticMeasurements:
         """
         return np.isfinite(self.vertical_sigma)
 
+    def on(self, geodetic_crs: GeodeticCrs) -> GeodeticMeasurements:
+        """
+        Return the measurements on another datum.
+
+        Latitudes and longitudes pass through GeoCoordinate's datum transformation;
+        heights and accuracies are carried over, which datums on one ellipsoid
+        allow (see `VerticalReference`).
+
+        Parameters
+        ----------
+        geodetic_crs : GeodeticCrs
+            Datum of the result.
+
+        Returns
+        -------
+        GeodeticMeasurements
+            The same measurements on ``geodetic_crs``.
+
+        Raises
+        ------
+        ValueError
+            If the datums are on different ellipsoids.
+        RuntimeError
+            If no datum transformation of known accuracy joins the datums.
+        """
+        if geodetic_crs is self.geodetic_crs:
+            return self
+        VerticalReference.ellipsoidal().check_ellipsoid(self.geodetic_crs, geodetic_crs)
+        coordinates = DatumTransformation(self.geodetic_crs, geodetic_crs).transform(
+            self.position.coordinates
+        )
+        return GeodeticMeasurements(
+            GeodeticPosition(coordinates, self.position.ellipsoidal_height),
+            self.horizontal_sigma,
+            self.vertical_sigma,
+            geodetic_crs,
+        )
+
     def tangent_frame(
         self,
         placement: OriginPlacement = OriginPlacement.CENTROID,
@@ -198,3 +238,38 @@ class GeodeticMeasurements:
         return LocalPositions(
             positions=frame.to_local(self.position), information=information
         )
+
+    def east_north_up_errors(
+        self, frame: LocalTangentPlane, estimated: Float64Array
+    ) -> Float64Array:
+        """
+        Return the errors of estimated positions in the axes of each measurement.
+
+        Parameters
+        ----------
+        frame : LocalTangentPlane
+            A plane on ``geodetic_crs``.
+        estimated : Float64Array
+            Estimated positions in local coordinates of ``frame``, shape (N, 3).
+
+        Returns
+        -------
+        Float64Array
+            Estimated minus measured positions east, north, and up at each measured
+            place in meters, shape (N, 3).
+
+        Raises
+        ------
+        ValueError
+            If ``estimated`` is not of shape (N, 3), or the plane is on another
+            datum or on none.
+        """
+        if estimated.shape != (self.count, 3):
+            raise ValueError(
+                f"estimated must have shape ({self.count}, 3), got {estimated.shape}"
+            )
+        measured = self.to_local(frame).positions
+        rotations = frame.east_north_up_rotations(self.position.coordinates)
+        return (
+            np.swapaxes(rotations, 1, 2) @ (estimated - measured)[:, :, np.newaxis]
+        )[:, :, 0]

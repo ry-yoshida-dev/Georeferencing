@@ -20,7 +20,8 @@ class ControlPointGeoreference:
     georeference : Georeference
         The fitted placement of the reconstruction.
     alignment : AlignmentResult
-        The fit, with one entry per control point in ``control_indices``.
+        The fit, with one entry per control point in ``control_indices``, then one
+        per camera prior when they joined the fit.
     control_indices : IndexArray
         Indices of the valid control points the fit used, in their order.
     report : AccuracyReport

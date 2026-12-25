@@ -4,7 +4,12 @@ from dataclasses import dataclass
 
 import numpy as np
 from array_type import IndexArray
-from geo_coordinate import LocalTangentPlane, OriginPlacement, TangentAxes
+from geo_coordinate import (
+    GeodeticCrs,
+    LocalTangentPlane,
+    OriginPlacement,
+    TangentAxes,
+)
 
 from ..frames import GeodeticMeasurements, LocalPositions
 
@@ -54,6 +59,29 @@ class PositionPriors:
             K.
         """
         return self.measurements.count
+
+    def on(self, geodetic_crs: GeodeticCrs) -> PositionPriors:
+        """
+        Return the priors on another datum, such as that of the control points.
+
+        Parameters
+        ----------
+        geodetic_crs : GeodeticCrs
+            Datum of the result.
+
+        Returns
+        -------
+        PositionPriors
+            The same priors on ``geodetic_crs``.
+
+        Raises
+        ------
+        ValueError
+            If the datums are on different ellipsoids.
+        RuntimeError
+            If no datum transformation of known accuracy joins the datums.
+        """
+        return PositionPriors(self.image_indices, self.measurements.on(geodetic_crs))
 
     def tangent_frame(
         self,

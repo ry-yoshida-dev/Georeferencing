@@ -6,13 +6,14 @@ import numpy as np
 import numpy.typing as npt
 from array_type import BoolArray, Float64Array
 from camera_parameter import BatchCameraParameter, CameraModel
-from geo_coordinate import GeoCoordinates, LocalTangentPlane
+from geo_coordinate import LocalTangentPlane
 from multi_view_geometry import SimilarityAligner
 from rotation import SingleRotation
 
 from ..accuracy import AccuracyReport, PointResiduals
 from ..frames import GeodeticMeasurements
 from ..georeference import Georeference
+from ..priors import CameraPriors
 from .observations import ControlPointObservations
 from .points import ControlPoints
 from .result import ControlPointGeoreference
@@ -25,8 +26,10 @@ class ControlPointGeoreferencer:
     Georeferences a reconstruction by its control points and reports the accuracy.
 
     The control points, weighted by their survey accuracy, determine the similarity
-    from model to local coordinates; check points are left out of the fit. Errors of
-    both are reported in the east, north, and up axes of each surveyed point.
+    from model to local coordinates; check points are left out of the fit. Measured
+    camera positions may join the fit, each weighted by the accuracy of its fix, as
+    a GNSS-assisted block with a few control points is adjusted. Errors of all of
+    them are reported in the east, north, and up axes of each measured point.
 
     Parameters
     ----------
@@ -42,12 +45,13 @@ class ControlPointGeoreferencer:
         default_factory=ControlPointTriangulator
     )
 
-    def georeference(
+    def georeference[M: CameraModel, S: SingleRotation](
         self,
         control: ControlPoints,
         model_points: npt.ArrayLike,
         is_valid: npt.ArrayLike,
         frame: LocalTangentPlane,
+        camera_priors: CameraPriors[M, S] | None = None,
     ) -> ControlPointGeoreference:
         """
         Fit the georeference to control points known in model coordinates.
@@ -63,6 +67,9 @@ class ControlPointGeoreferencer:
             Whether each model point is known, shape (N,).
         frame : LocalTangentPlane
             The plane to align in; it must carry its datum.
+        camera_priors : CameraPriors | None, default None
+            Measured camera positions fitted together with the control points, on
+            the datum of ``frame``; ``None`` for control points alone.
 
         Returns
         -------
@@ -72,8 +79,9 @@ class ControlPointGeoreferencer:
         Raises
         ------
         ValueError
-            If the shapes disagree, the plane has no datum, or the valid control
-            points do not determine a transform.
+            If the shapes disagree, the plane has no datum or another one than the
+            priors, or the valid control points and priors do not determine a
+            transform.
         """
         points = np.asarray(model_points, dtype=np.float64)
         is_known = np.asarray(is_valid, dtype=np.bool_)
@@ -86,18 +94,19 @@ class ControlPointGeoreferencer:
         measurements = control.measurements_in(frame)
         local = measurements.to_local(frame)
         control_indices = np.flatnonzero(is_known & ~control.is_check_point)
-        alignment = self.aligner.align(
-            local.subset(control_indices).paired_with(points[control_indices])
+        pairs = local.subset(control_indices).paired_with(points[control_indices])
+        alignment = (
+            self.aligner.align(pairs)
+            if camera_priors is None
+            else camera_priors.align(self.aligner, frame, pairs)
         )
         georeference = Georeference(frame, alignment.similarity)
-        errors = self._east_north_up_errors(
+        errors = measurements.east_north_up_errors(
             frame,
-            measurements.position.coordinates,
-            georeference.to_local(np.where(is_known[:, np.newaxis], points, 0.0))
-            - local.positions,
+            georeference.to_local(np.where(is_known[:, np.newaxis], points, 0.0)),
         )
         is_inlier = np.ones(control.count, dtype=np.bool_)
-        is_inlier[control_indices] = alignment.is_inlier
+        is_inlier[control_indices] = alignment.is_inlier[: len(control_indices)]
         report = AccuracyReport(
             control=self._residuals(
                 control,
@@ -113,6 +122,11 @@ class ControlPointGeoreferencer:
                 is_inlier,
                 is_known & control.is_check_point,
             ),
+            cameras=None
+            if camera_priors is None
+            else camera_priors.residuals(
+                georeference, alignment.is_inlier[len(control_indices) :]
+            ),
         )
         return ControlPointGeoreference(
             georeference, alignment, control_indices, report
@@ -124,6 +138,7 @@ class ControlPointGeoreferencer:
         cameras: BatchCameraParameter[M, S],
         observations: ControlPointObservations,
         frame: LocalTangentPlane,
+        camera_priors: CameraPriors[M, S] | None = None,
     ) -> ControlPointGeoreference:
         """
         Triangulate control points from image observations, then fit the georeference.
@@ -138,6 +153,9 @@ class ControlPointGeoreferencer:
             Marked pixels of the points, indexed into ``control``.
         frame : LocalTangentPlane
             The plane to align in; it must carry its datum.
+        camera_priors : CameraPriors | None, default None
+            Measured positions of the same cameras fitted together with the control
+            points, on the datum of ``frame``; ``None`` for control points alone.
 
         Returns
         -------
@@ -147,26 +165,17 @@ class ControlPointGeoreferencer:
         Raises
         ------
         ValueError
-            If an index is out of range, the plane has no datum, or the triangulated
-            control points do not determine a transform.
+            If an index is out of range, the plane has no datum or another one than
+            the priors, or the triangulated control points and priors do not
+            determine a transform.
         """
         triangulated = self.triangulator.triangulate(
             cameras, observations, control.count
         )
         result = self.georeference(
-            control, triangulated.points, triangulated.is_valid, frame
+            control, triangulated.points, triangulated.is_valid, frame, camera_priors
         )
         return replace(result, triangulated=triangulated)
-
-    @staticmethod
-    def _east_north_up_errors(
-        frame: LocalTangentPlane,
-        coordinates: GeoCoordinates,
-        local_errors: Float64Array,
-    ) -> Float64Array:
-        """Rotate local errors into the east-north-up axes of each surveyed point."""
-        rotations = frame.east_north_up_rotations(coordinates)
-        return (np.swapaxes(rotations, 1, 2) @ local_errors[:, :, np.newaxis])[:, :, 0]
 
     @staticmethod
     def _residuals(

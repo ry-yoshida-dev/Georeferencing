@@ -2,7 +2,7 @@
 
 ## Overview
 
-Georeferencing places 3D reconstructions in the world. It converts world coordinates on the geographic and projected CRSs of [GeoCoordinate](https://github.com/ry-yoshida-dev/GeoCoordinate) into the exact `LocalTangentPlane` of GeoCoordinate, with heights declared as ellipsoidal or orthometric. It aligns reconstructions to measured positions by the similarity alignment of [MultiViewGeometry](https://github.com/ry-yoshida-dev/MultiViewGeometry), weighted by the accuracy of every measurement and rejecting wrong ones by sample consensus. Camera position priors come from Exif GPS tags, and ground control points are triangulated, fitted, and reported with the east, north, and up errors of control and check points.
+Georeferencing places 3D reconstructions in the world. It converts world coordinates on the geographic and projected CRSs of [GeoCoordinate](https://github.com/ry-yoshida-dev/GeoCoordinate) into the exact `LocalTangentPlane` of GeoCoordinate, with heights declared as ellipsoidal or orthometric. It aligns reconstructions to measured positions by the similarity alignment of [MultiViewGeometry](https://github.com/ry-yoshida-dev/MultiViewGeometry), weighted by the accuracy of every measurement and rejecting wrong ones by sample consensus. Camera position priors come from Exif GPS tags and georeference a reconstruction by its cameras, alone or with ground control points, which are triangulated, fitted, and reported with the east, north, and up errors of control points, check points, and cameras.
 
 | Choice | Options (default first) |
 |---|---|
@@ -90,4 +90,4 @@ result.report.check.statistics  # RMSE east, north, up, horizontal, and total
 result.georeference.to_world(model, reference)  # back to `surveyed`
 ```
 
-With image observations instead of model points, `georeference_observations` triangulates the points first, and `ExifPositionReader` turns Exif GPS tags into `PositionPriors` for the same alignment.
+With image observations instead of model points, `georeference_observations` triangulates the points first. `ExifPositionReader` turns Exif GPS tags into `PositionPriors`; paired with the cameras of a reconstruction and the `AntennaLeverArm` of the rig as `CameraPriors`, they georeference it with `PositionPriorGeoreferencer`, which reports the error of every camera, or join the control points in `ControlPointGeoreferencer`, whose report then lists the cameras beside the control and check points.
