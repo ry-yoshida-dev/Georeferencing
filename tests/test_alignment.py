@@ -455,3 +455,16 @@ def test_result_covariance_matches_the_spread_of_estimates() -> None:
     np.testing.assert_allclose(
         np.diagonal(empirical), np.diagonal(covariance), rtol=0.3
     )
+
+
+def test_correspondences_concatenate() -> None:
+    scene = SimilarityScene.generate(5, seed=28)
+    first = PointCorrespondences.unweighted(scene.source[:2], scene.target[:2])
+    second = PointCorrespondences.with_standard_deviations(
+        scene.source[2:], scene.target[2:], np.full(3, 2.0)
+    )
+    joined = PointCorrespondences.concatenate([first, second])
+    np.testing.assert_array_equal(joined.source, scene.source)
+    np.testing.assert_array_equal(joined.target, scene.target)
+    np.testing.assert_allclose(joined.weights, [1.0, 1.0, 0.25, 0.25, 0.25])
+    assert PointCorrespondences.concatenate([]).count == 0

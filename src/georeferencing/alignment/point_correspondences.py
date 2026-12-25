@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -152,6 +153,29 @@ class PointCorrespondences:
         """
         return cls(
             np.asarray(source, dtype=np.float64), target.positions, target.information
+        )
+
+    @classmethod
+    def concatenate(cls, parts: Sequence[PointCorrespondences]) -> PointCorrespondences:
+        """
+        Join sets of pairs into one, such as control points and camera GPS fixes.
+
+        Parameters
+        ----------
+        parts : Sequence[PointCorrespondences]
+            Pairs in the same source and target frames.
+
+        Returns
+        -------
+        PointCorrespondences
+            All pairs, in the order of ``parts``.
+        """
+        return cls(
+            np.concatenate([np.zeros((0, 3))] + [part.source for part in parts]),
+            np.concatenate([np.zeros((0, 3))] + [part.target for part in parts]),
+            np.concatenate(
+                [np.zeros((0, 3, 3))] + [part.information for part in parts]
+            ),
         )
 
     @property
