@@ -1,3 +1,5 @@
 numpy>=2.2
 array-type @ git+https://github.com/ry-yoshida-dev/ArrayType.git
+rotation @ git+https://github.com/ry-yoshida-dev/Rotation.git
+camera-parameter @ git+https://github.com/ry-yoshida-dev/CameraParameter.git@v0.3.1
 geo-coordinate @ git+https://github.com/ry-yoshida-dev/GeoCoordinate.git

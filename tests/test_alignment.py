@@ -1,0 +1,303 @@
+import math
+
+import numpy as np
+import pytest
+from array_type import Float64Array
+from rotation import NearestRotationSolver, RotationMatrix, RotationVector
+
+from georeferencing import (
+    AlignmentConstraints,
+    ClosedFormSimilaritySolver,
+    MahalanobisSimilaritySolver,
+    PointCorrespondences,
+    RotationConstraint,
+    ScaleConstraint,
+    ScaleEstimator,
+    Similarity,
+    SimilarityAligner,
+    SimilarityMethod,
+    SimilaritySolver,
+)
+
+from .similarity_scene import SimilarityScene
+
+SOLVERS: list[SimilaritySolver] = [
+    ClosedFormSimilaritySolver(),
+    ClosedFormSimilaritySolver(rotation_solver=NearestRotationSolver.QUATERNION),
+    ClosedFormSimilaritySolver(scale_estimator=ScaleEstimator.SYMMETRIC),
+    MahalanobisSimilaritySolver(),
+]
+
+
+def assert_same(
+    actual: Similarity, expected: Similarity, tolerance: float = 1e-9
+) -> None:
+    assert actual.scale == pytest.approx(expected.scale, rel=tolerance)
+    np.testing.assert_allclose(actual.rotation, expected.rotation, atol=tolerance)
+    np.testing.assert_allclose(
+        actual.translation,
+        expected.translation,
+        atol=tolerance * (1.0 + float(np.linalg.norm(expected.translation))),
+    )
+
+
+def perturbed(similarity: Similarity, step: Float64Array) -> Similarity:
+    increment = RotationMatrix.from_rotation(RotationVector(value=step[:3])).value
+    return Similarity(
+        scale=similarity.scale * float(np.exp(step[3:4]).reshape(())),
+        rotation=increment @ similarity.rotation,
+        translation=similarity.translation + step[4:],
+    )
+
+
+def assert_minimum(
+    scene: SimilarityScene, similarity: Similarity, free: list[int]
+) -> None:
+    cost = scene.cost(similarity)
+    for index in free:
+        for sign in (-1.0, 1.0):
+            step = np.zeros(7)
+            step[index] = sign * 1e-5
+            assert scene.cost(perturbed(similarity, step)) >= cost * (1.0 - 1e-12)
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_exact_pairs_recover_the_transform(solver: SimilaritySolver) -> None:
+    scene = SimilarityScene.generate(10, seed=1)
+    assert_same(
+        solver.solve(scene.correspondences, AlignmentConstraints()), scene.truth
+    )
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_earth_centred_magnitudes_lose_no_precision(solver: SimilaritySolver) -> None:
+    scene = SimilarityScene.generate(10, seed=2, offset=6.4e6)
+    estimate = solver.solve(scene.correspondences, AlignmentConstraints())
+    np.testing.assert_allclose(estimate.apply(scene.source), scene.target, atol=1e-6)
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_minimal_sample_determines_the_transform(solver: SimilaritySolver) -> None:
+    scene = SimilarityScene.generate(3, seed=3)
+    assert_same(
+        solver.solve(scene.correspondences, AlignmentConstraints()), scene.truth, 1e-7
+    )
+
+
+def test_least_squares_scale_minimizes_isotropic_cost() -> None:
+    scene = SimilarityScene.generate(
+        30, seed=4, horizontal_sigma=0.5, vertical_sigma=0.5
+    )
+    estimate = ClosedFormSimilaritySolver().solve(
+        scene.correspondences, AlignmentConstraints()
+    )
+    assert_minimum(scene, estimate, list(range(7)))
+
+
+def test_symmetric_scale_is_inverse_consistent() -> None:
+    scene = SimilarityScene.generate(
+        30, seed=5, horizontal_sigma=0.5, vertical_sigma=0.5
+    )
+    solver = ClosedFormSimilaritySolver(scale_estimator=ScaleEstimator.SYMMETRIC)
+    forward = solver.solve(scene.correspondences, AlignmentConstraints())
+    backward = solver.solve(
+        PointCorrespondences.unweighted(scene.target, scene.source),
+        AlignmentConstraints(),
+    )
+    assert_same(backward, forward.inverse)
+    assert ScaleEstimator.SYMMETRIC.is_inverse_consistent
+    assert not ScaleEstimator.LEAST_SQUARES.is_inverse_consistent
+
+
+def test_mahalanobis_minimizes_anisotropic_cost() -> None:
+    scene = SimilarityScene.generate(
+        40, seed=6, horizontal_sigma=0.2, vertical_sigma=3.0
+    )
+    constraints = AlignmentConstraints()
+    estimate = MahalanobisSimilaritySolver().solve(scene.correspondences, constraints)
+    closed = ClosedFormSimilaritySolver().solve(scene.correspondences, constraints)
+    assert scene.cost(estimate) < scene.cost(closed)
+    assert_minimum(scene, estimate, list(range(7)))
+
+
+def test_mahalanobis_equals_closed_form_for_isotropic_information() -> None:
+    scene = SimilarityScene.generate(
+        25, seed=7, horizontal_sigma=1.0, vertical_sigma=1.0
+    )
+    constraints = AlignmentConstraints()
+    assert_same(
+        MahalanobisSimilaritySolver().solve(scene.correspondences, constraints),
+        ClosedFormSimilaritySolver().solve(scene.correspondences, constraints),
+        1e-8,
+    )
+
+
+def test_mahalanobis_uses_pairs_without_height() -> None:
+    scene = SimilarityScene.generate(12, seed=8)
+    deviations = np.ones((12, 3))
+    deviations[::2, 2] = np.inf
+    target = scene.target.copy()
+    target[::2, 2] += 1_000.0  # meaningless heights where none was measured
+    correspondences = PointCorrespondences.with_standard_deviations(
+        scene.source, target, deviations
+    )
+    estimate = MahalanobisSimilaritySolver().solve(
+        correspondences, AlignmentConstraints()
+    )
+    assert_same(estimate, scene.truth, 1e-7)
+
+
+def test_vertical_axis_rotation() -> None:
+    scene = SimilarityScene.generate(2, seed=9, is_yaw_only=True)
+    constraints = AlignmentConstraints(rotation=RotationConstraint.VERTICAL_AXIS)
+    assert constraints.minimal_sample_size == 2
+    for solver in SOLVERS:
+        assert_same(solver.solve(scene.correspondences, constraints), scene.truth, 1e-8)
+    noisy = SimilarityScene.generate(
+        30, seed=10, horizontal_sigma=0.3, vertical_sigma=0.3, is_yaw_only=True
+    )
+    estimate = MahalanobisSimilaritySolver().solve(noisy.correspondences, constraints)
+    np.testing.assert_allclose(estimate.rotation[2:], [[0.0, 0.0, 1.0]], atol=1e-12)
+    assert_minimum(noisy, estimate, [2, 3, 4, 5, 6])
+    closed = ClosedFormSimilaritySolver().solve(noisy.correspondences, constraints)
+    assert_same(closed, estimate, 1e-8)
+
+
+def test_fixed_rotation_and_scale() -> None:
+    scene = SimilarityScene.generate(
+        10, seed=11, horizontal_sigma=0.1, vertical_sigma=0.1
+    )
+    constraints = AlignmentConstraints(
+        rotation=RotationConstraint.FIXED,
+        scale=ScaleConstraint.FIXED,
+        fixed_rotation=scene.truth.rotation,
+        fixed_scale=scene.truth.scale,
+    )
+    assert constraints.minimal_sample_size == 1
+    assert constraints.degrees_of_freedom == 3
+    for solver in SOLVERS:
+        estimate = solver.solve(scene.correspondences, constraints)
+        np.testing.assert_allclose(estimate.rotation, scene.truth.rotation)
+        assert estimate.scale == scene.truth.scale
+        residual = scene.target - scene.truth.apply(scene.source)
+        np.testing.assert_allclose(
+            estimate.translation,
+            scene.truth.translation + residual.mean(axis=0),
+            atol=1e-9,
+        )
+    free_scale = AlignmentConstraints(
+        rotation=RotationConstraint.FIXED, fixed_rotation=scene.truth.rotation
+    )
+    assert free_scale.minimal_sample_size == 2
+    estimate = MahalanobisSimilaritySolver().solve(scene.correspondences, free_scale)
+    assert_minimum(scene, estimate, [3, 4, 5, 6])
+
+
+def test_fixed_scale_free_rotation_is_rigid() -> None:
+    scene = SimilarityScene.generate(10, seed=12)
+    constraints = AlignmentConstraints(
+        scale=ScaleConstraint.FIXED, fixed_scale=scene.truth.scale
+    )
+    for solver in SOLVERS:
+        assert_same(solver.solve(scene.correspondences, constraints), scene.truth)
+
+
+def test_batch_matches_single_solves() -> None:
+    scenes = [
+        SimilarityScene.generate(6, seed=seed, horizontal_sigma=0.1, vertical_sigma=0.1)
+        for seed in range(5)
+    ]
+    solver = ClosedFormSimilaritySolver()
+    batch, is_valid = solver.solve_batch(
+        np.stack([scene.source for scene in scenes]),
+        np.stack([scene.target for scene in scenes]),
+        np.ones((5, 6)),
+        AlignmentConstraints(),
+    )
+    assert is_valid.all()
+    for index, scene in enumerate(scenes):
+        assert_same(
+            batch.similarity(index),
+            solver.solve(scene.correspondences, AlignmentConstraints()),
+        )
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+def test_degenerate_pairs_raise(solver: SimilaritySolver) -> None:
+    line = np.outer(np.arange(5.0), [1.0, 2.0, 3.0])
+    with pytest.raises(ValueError, match="determine"):
+        _ = solver.solve(
+            PointCorrespondences.unweighted(line, line), AlignmentConstraints()
+        )
+    same = np.ones((4, 3))
+    with pytest.raises(ValueError, match="determine"):
+        _ = solver.solve(
+            PointCorrespondences.unweighted(same, same), AlignmentConstraints()
+        )
+    with pytest.raises(ValueError, match="at least 3"):
+        _ = solver.solve(
+            PointCorrespondences.unweighted(line[:2], line[:2]), AlignmentConstraints()
+        )
+    vertical = np.outer(np.arange(4.0), [0.0, 0.0, 1.0])
+    yaw = AlignmentConstraints(rotation=RotationConstraint.VERTICAL_AXIS)
+    with pytest.raises(ValueError, match="determine"):
+        _ = solver.solve(PointCorrespondences.unweighted(vertical, vertical), yaw)
+
+
+def test_mahalanobis_rejects_information_that_leaves_the_transform_free() -> None:
+    scene = SimilarityScene.generate(5, seed=13)
+    deviations = np.full((5, 3), np.inf)
+    deviations[:, 2] = 1.0
+    correspondences = PointCorrespondences.with_standard_deviations(
+        scene.source, scene.target, deviations
+    )
+    with pytest.raises(ValueError, match="information"):
+        _ = MahalanobisSimilaritySolver().solve(correspondences, AlignmentConstraints())
+
+
+def test_aligner_reports_errors() -> None:
+    scene = SimilarityScene.generate(
+        20, seed=14, horizontal_sigma=0.1, vertical_sigma=0.4
+    )
+    result = SimilarityAligner().align(scene.correspondences)
+    assert result.inlier_count == 20
+    np.testing.assert_allclose(
+        result.errors, result.similarity.apply(scene.source) - scene.target
+    )
+    whitened = result.errors / np.array([0.1, 0.1, 0.4])
+    np.testing.assert_allclose(
+        result.normalized_errors, np.linalg.norm(whitened, axis=1)
+    )
+    assert result.root_mean_square_error == pytest.approx(
+        float(np.linalg.norm(result.errors)) / math.sqrt(20.0)
+    )
+
+
+def test_method_builds_its_solver() -> None:
+    assert isinstance(SimilarityMethod.MAHALANOBIS.build(), MahalanobisSimilaritySolver)
+    assert isinstance(SimilarityMethod.CLOSED_FORM.build(), ClosedFormSimilaritySolver)
+    assert SimilarityMethod.MAHALANOBIS.is_iterative
+    assert not SimilarityMethod.CLOSED_FORM.is_iterative
+
+
+def test_invalid_settings_raise() -> None:
+    with pytest.raises(ValueError, match="vertical_axis"):
+        _ = AlignmentConstraints(vertical_axis=np.zeros(3))
+    with pytest.raises(ValueError, match="fixed_scale"):
+        _ = AlignmentConstraints(fixed_scale=0.0)
+    with pytest.raises(ValueError, match="orthogonal"):
+        _ = AlignmentConstraints(fixed_rotation=np.ones((3, 3)))
+    with pytest.raises(ValueError, match="degeneracy_tolerance"):
+        _ = ClosedFormSimilaritySolver(degeneracy_tolerance=1.0)
+    with pytest.raises(ValueError, match="max_iterations"):
+        _ = MahalanobisSimilaritySolver(max_iterations=-1)
+    with pytest.raises(ValueError, match="standard_deviations"):
+        _ = PointCorrespondences.with_standard_deviations(
+            np.zeros((2, 3)), np.zeros((2, 3)), [1.0, 0.0]
+        )
+    with pytest.raises(ValueError, match="same shape"):
+        _ = PointCorrespondences.unweighted(np.zeros((2, 3)), np.zeros((3, 3)))
+    with pytest.raises(ValueError, match="semi-definite"):
+        _ = PointCorrespondences(
+            np.zeros((1, 3)), np.zeros((1, 3)), -np.eye(3)[np.newaxis]
+        )

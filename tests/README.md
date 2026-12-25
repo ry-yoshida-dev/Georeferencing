@@ -10,5 +10,8 @@ Pytest suite for the `georeferencing` package. Conversions are checked against P
 |---|---|
 | [geodetic_samples.py](geodetic_samples.py) | `GeodeticSamples`: random geodetic positions around a place |
 | [gtx_grid.py](gtx_grid.py) | `GtxGrid`: a small geoid grid in a format PROJ reads, with known heights |
+| [similarity_scene.py](similarity_scene.py) | `SimilarityScene`: points under a known similarity with anisotropic noise |
 | [test_frames.py](test_frames.py) | Tangent frames against PROJ's topocentric conversion, axes, origins, bases, and accuracy rotated per point |
 | [test_reference.py](test_reference.py) | Height references, constant and grid geoids, and projected and geographic coordinates against PROJ |
+| [test_similarity.py](test_similarity.py) | Similarity transforms, batches, and cameras moved with the world |
+| [test_alignment.py](test_alignment.py) | Exactness, optimality, constraints, degenerate pairs, and anisotropic information of the estimators |

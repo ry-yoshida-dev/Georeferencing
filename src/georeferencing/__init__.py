@@ -1,3 +1,19 @@
+from .alignment import (
+    AlignmentConstraints,
+    AlignmentResult,
+    ClosedFormSimilaritySolver,
+    MahalanobisSimilaritySolver,
+    PointCorrespondences,
+    RotationConstraint,
+    ScaleConstraint,
+    ScaleEstimator,
+    Similarities,
+    Similarity,
+    SimilarityAligner,
+    SimilarityMethod,
+    SimilaritySolver,
+    WorldTransformable,
+)
 from .frames import (
     EastNorthUpBasis,
     LocalPositions,
@@ -15,6 +31,20 @@ from .reference import (
 )
 
 __all__ = [
+    "AlignmentConstraints",
+    "AlignmentResult",
+    "ClosedFormSimilaritySolver",
+    "MahalanobisSimilaritySolver",
+    "PointCorrespondences",
+    "RotationConstraint",
+    "ScaleConstraint",
+    "ScaleEstimator",
+    "Similarities",
+    "Similarity",
+    "SimilarityAligner",
+    "SimilarityMethod",
+    "SimilaritySolver",
+    "WorldTransformable",
     "ConstantGeoidUndulation",
     "GeoidUndulation",
     "GridGeoidUndulation",
