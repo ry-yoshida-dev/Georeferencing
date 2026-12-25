@@ -22,6 +22,17 @@ from .alignment import (
     SimilaritySolver,
     WorldTransformable,
 )
+from .control import (
+    AccuracyReport,
+    ControlPointGeoreference,
+    ControlPointGeoreferencer,
+    ControlPointObservations,
+    ControlPoints,
+    ControlPointTriangulator,
+    PointResiduals,
+    ResidualStatistics,
+    TriangulatedControlPoints,
+)
 from .frames import (
     EastNorthUpBasis,
     LocalPositions,
@@ -29,6 +40,7 @@ from .frames import (
     TangentAxes,
     TangentFrame,
 )
+from .georeference import Georeference
 from .priors import (
     ExifPositionReader,
     GpsMeasureMode,
@@ -46,6 +58,7 @@ from .reference import (
 )
 
 __all__ = [
+    "AccuracyReport",
     "AlignmentConstraints",
     "AlignmentResult",
     "ClosedFormSimilaritySolver",
@@ -53,11 +66,17 @@ __all__ = [
     "ConsensusResidual",
     "ConsensusSampling",
     "ConstantGeoidUndulation",
+    "ControlPointGeoreference",
+    "ControlPointGeoreferencer",
+    "ControlPointObservations",
+    "ControlPointTriangulator",
+    "ControlPoints",
     "CorrespondenceRows",
     "EastNorthUpBasis",
     "EuclideanResidualCalculator",
     "ExifPositionReader",
     "GeoidUndulation",
+    "Georeference",
     "GpsMeasureMode",
     "GpsUncertainty",
     "GridGeoidUndulation",
@@ -67,8 +86,10 @@ __all__ = [
     "MahalanobisSimilaritySolver",
     "OriginPlacement",
     "PointCorrespondences",
+    "PointResiduals",
     "PositionPriors",
     "PositioningErrorConvention",
+    "ResidualStatistics",
     "RobustAlignmentParameters",
     "RotationConstraint",
     "ScaleConstraint",
@@ -82,6 +103,7 @@ __all__ = [
     "SpatialReference",
     "TangentAxes",
     "TangentFrame",
+    "TriangulatedControlPoints",
     "VerticalReference",
     "WorldTransformable",
 ]

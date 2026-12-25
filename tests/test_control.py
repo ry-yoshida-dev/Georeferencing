@@ -1,0 +1,225 @@
+import math
+
+import numpy as np
+import pytest
+from multi_view_geometry import TriangulationMethod
+
+from georeferencing import (
+    AlignmentConstraints,
+    ControlPointGeoreferencer,
+    ControlPointObservations,
+    ControlPoints,
+    ControlPointTriangulator,
+    Georeference,
+    PointResiduals,
+    ResidualStatistics,
+    RobustAlignmentParameters,
+    RotationConstraint,
+    ScaleConstraint,
+    Similarity,
+    SimilarityAligner,
+    TangentFrame,
+)
+
+from .control_scene import ControlScene
+
+CHECK = np.array([False, False, False, False, False, False, True, True])
+
+
+def test_exact_observations_recover_the_georeference() -> None:
+    scene = ControlScene.generate(is_check_point=CHECK)
+    result = ControlPointGeoreferencer().georeference_observations(
+        scene.control, scene.model_cameras, scene.observations, scene.frame
+    )
+    np.testing.assert_array_equal(result.control_indices, np.arange(6))
+    composed = result.georeference.similarity @ scene.truth.inverse
+    np.testing.assert_allclose(composed.rotation, np.eye(3), atol=1e-8)
+    assert composed.scale == pytest.approx(1.0, abs=1e-8)
+    assert result.report.control.names == tuple(f"GCP{index}" for index in range(6))
+    assert result.report.check.names == ("GCP6", "GCP7")
+    np.testing.assert_allclose(result.report.control.errors, 0.0, atol=1e-5)
+    np.testing.assert_allclose(result.report.check.errors, 0.0, atol=1e-5)
+    model_points = scene.truth.inverse.apply(scene.local_points)
+    world = result.georeference.to_world(model_points, scene.control.spatial_reference)
+    np.testing.assert_allclose(world, scene.control.coordinates, atol=1e-5)
+
+
+def test_survey_and_marking_noise_shows_in_check_points() -> None:
+    scene = ControlScene.generate(
+        survey_sigma=0.02, pixel_sigma=0.5, is_check_point=CHECK, seed=3
+    )
+    result = ControlPointGeoreferencer().georeference_observations(
+        scene.control, scene.model_cameras, scene.observations, scene.frame
+    )
+    check = result.report.check.statistics
+    control = result.report.control.statistics
+    assert check is not None and control is not None
+    assert check.count == 2 and control.count == 6
+    assert 0.0 < check.total_root_mean_square < 0.15
+    assert control.total_root_mean_square < 0.1
+
+
+def test_robust_alignment_rejects_a_mismarked_point() -> None:
+    scene = ControlScene.generate(survey_sigma=0.01, seed=4)
+    pixels = scene.observations.pixels.copy()
+    pixels[scene.observations.point_indices == 2] += [150.0, -90.0]
+    observations = ControlPointObservations(
+        scene.observations.image_indices, scene.observations.point_indices, pixels
+    )
+    georeferencer = ControlPointGeoreferencer(
+        aligner=SimilarityAligner(robust=RobustAlignmentParameters())
+    )
+    result = georeferencer.georeference_observations(
+        scene.control, scene.model_cameras, observations, scene.frame
+    )
+    np.testing.assert_array_equal(
+        result.alignment.is_inlier, np.not_equal(np.arange(8), 2)
+    )
+    errors = np.linalg.norm(result.report.control.errors, axis=1)
+    assert float(np.sum(errors[2:3])) > 1.0
+    assert float(np.max(np.delete(errors, 2))) < 0.1
+
+
+def test_triangulation_reports_undetermined_points_and_reprojection() -> None:
+    scene = ControlScene.generate()
+    observations = scene.observations
+    keep = ~(
+        np.equal(observations.point_indices, 5)
+        & np.greater(observations.image_indices, 0)
+    )
+    keep &= np.not_equal(observations.point_indices, 6)
+    sparse = ControlPointObservations(
+        observations.image_indices[keep],
+        observations.point_indices[keep],
+        observations.pixels[keep],
+    )
+    for method in TriangulationMethod:
+        triangulated = ControlPointTriangulator(method=method).triangulate(
+            scene.model_cameras, sparse, 8
+        )
+        expected_valid = np.isin(np.arange(8), sparse.point_indices)
+        expected_valid[5] = (
+            int(np.count_nonzero(np.equal(sparse.point_indices, 5))) >= 2
+        )
+        np.testing.assert_array_equal(triangulated.is_valid, expected_valid)
+        valid = triangulated.is_valid
+        model_points = scene.truth.inverse.apply(scene.local_points)
+        np.testing.assert_allclose(
+            triangulated.points[valid],
+            model_points[valid],
+            atol=1e-6 * scene.truth.inverse.scale * 300.0,
+        )
+        is_good = valid[sparse.point_indices]
+        assert float(np.nanmax(triangulated.reprojection_errors[is_good])) < 1e-6
+        assert np.all(np.isnan(triangulated.reprojection_errors[~is_good]))
+    with pytest.raises(ValueError, match="below"):
+        _ = ControlPointTriangulator().triangulate(scene.model_cameras, observations, 3)
+
+
+def test_errors_are_in_the_axes_of_each_point() -> None:
+    scene = ControlScene.generate(is_check_point=CHECK)
+    geodetic = scene.control.to_geodetic()
+    far = TangentFrame(35.5, 139.5)
+    local = far.from_geodetic(geodetic)
+    rotations = far.east_north_up_rotations(geodetic)
+    model = local.copy()
+    model[7] += rotations[7, :, 2]  # one meter up at the point itself
+    constraints = AlignmentConstraints(
+        rotation=RotationConstraint.FIXED, scale=ScaleConstraint.FIXED
+    )
+    georeferencer = ControlPointGeoreferencer(
+        aligner=SimilarityAligner(constraints=constraints)
+    )
+    result = georeferencer.georeference(
+        scene.control, model, np.ones(8, dtype=np.bool_), far
+    )
+    np.testing.assert_allclose(
+        result.report.check.errors, [[0.0, 0.0, 0.0], [0.0, 0.0, 1.0]], atol=1e-6
+    )
+
+
+def test_invalid_model_points_are_left_out() -> None:
+    scene = ControlScene.generate(is_check_point=CHECK)
+    model = scene.truth.inverse.apply(scene.local_points)
+    is_valid = np.ones(8, dtype=np.bool_)
+    is_valid[1] = False
+    model[3] = np.nan
+    result = ControlPointGeoreferencer().georeference(
+        scene.control, model, is_valid, scene.frame
+    )
+    np.testing.assert_array_equal(result.control_indices, [0, 2, 4, 5])
+    assert result.report.control.names == ("GCP0", "GCP2", "GCP4", "GCP5")
+    with pytest.raises(ValueError, match="shapes"):
+        _ = ControlPointGeoreferencer().georeference(
+            scene.control, model[:3], is_valid, scene.frame
+        )
+
+
+def test_statistics_summarize_errors() -> None:
+    errors = np.array([[0.03, -0.04, 0.0], [-0.03, 0.04, 0.12]])
+    statistics = ResidualStatistics.from_errors(errors)
+    np.testing.assert_allclose(
+        statistics.root_mean_square, [0.03, 0.04, math.sqrt(0.0072)]
+    )
+    assert statistics.horizontal_root_mean_square == pytest.approx(0.05)
+    assert statistics.total_root_mean_square == pytest.approx(
+        math.sqrt(0.0025 + 0.0072)
+    )
+    np.testing.assert_allclose(statistics.mean, [0.0, 0.0, 0.06])
+    assert statistics.maximum == pytest.approx(0.13)
+    assert PointResiduals((), np.zeros((0, 3))).statistics is None
+    with pytest.raises(ValueError, match="shape"):
+        _ = ResidualStatistics.from_errors(np.zeros((0, 3)))
+
+
+def test_georeference_converts_model_coordinates() -> None:
+    scene = ControlScene.generate()
+    georeference = Georeference(scene.frame, scene.truth)
+    model = scene.truth.inverse.apply(scene.local_points)
+    np.testing.assert_allclose(
+        georeference.to_local(model), scene.local_points, atol=1e-9
+    )
+    np.testing.assert_allclose(
+        georeference.from_local(scene.local_points), model, atol=1e-9
+    )
+    np.testing.assert_allclose(
+        georeference.to_earth_centered(model),
+        scene.frame.to_earth_centered(scene.local_points),
+        atol=1e-6,
+    )
+    cameras = georeference.transform_camera(scene.model_cameras)
+    np.testing.assert_allclose(
+        cameras.project(scene.local_points).pixels,
+        scene.model_cameras.project(model).pixels,
+        atol=1e-6,
+    )
+    assert isinstance(georeference.similarity, Similarity)
+
+
+def test_control_points_validate_their_inputs() -> None:
+    scene = ControlScene.generate()
+    control = scene.control
+    with pytest.raises(ValueError, match="distinct"):
+        _ = ControlPoints(
+            ("A",) * 8,
+            control.coordinates,
+            control.spatial_reference,
+            control.horizontal_sigma,
+            control.vertical_sigma,
+            control.is_check_point,
+        )
+    with pytest.raises(ValueError, match="is_check_point"):
+        _ = ControlPoints(
+            control.names,
+            control.coordinates,
+            control.spatial_reference,
+            control.horizontal_sigma,
+            control.vertical_sigma,
+            np.zeros(2, dtype=np.bool_),
+        )
+    with pytest.raises(ValueError, match="pixels"):
+        _ = ControlPointObservations(
+            np.zeros(1, dtype=np.intp),
+            np.zeros(1, dtype=np.intp),
+            np.full((1, 2), np.nan),
+        )

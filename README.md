@@ -2,7 +2,7 @@
 
 ## Overview
 
-Georeferencing places 3D reconstructions in the world. World coordinates on any geographic or projected CRS of [GeoCoordinate](https://github.com/ry-yoshida-dev/GeoCoordinate), such as the Japan Plane Rectangular zones or UTM, are converted to local east-north-up or north-east-down frames tangent to the ellipsoid, exactly and in batches. Heights are explicit: ellipsoidal, or orthometric with the geoid that relates them to the ellipsoid. Reconstructions are aligned to measured positions by a similarity transform, in closed form (Umeyama or Horn) or by maximum likelihood under the full covariance of every measurement, with free, vertical-axis, or fixed rotation and free or fixed scale. Wrong measurements are rejected first by sample consensus (MAGSAC++ by default) on [SampleConsensus](https://github.com/ry-yoshida-dev/SampleConsensus). Camera position priors are read from Exif GPS tags through [ImageExifExtractor](https://github.com/ry-yoshida-dev/ImageExifExtractor), with an accuracy per image from its reported error or dilution of precision.
+Georeferencing places 3D reconstructions in the world. World coordinates on any geographic or projected CRS of [GeoCoordinate](https://github.com/ry-yoshida-dev/GeoCoordinate), such as the Japan Plane Rectangular zones or UTM, are converted to local east-north-up or north-east-down frames tangent to the ellipsoid, exactly and in batches. Heights are explicit: ellipsoidal, or orthometric with the geoid that relates them to the ellipsoid. Reconstructions are aligned to measured positions by a similarity transform, in closed form (Umeyama or Horn) or by maximum likelihood under the full covariance of every measurement, with free, vertical-axis, or fixed rotation and free or fixed scale. Wrong measurements are rejected first by sample consensus (MAGSAC++ by default) on [SampleConsensus](https://github.com/ry-yoshida-dev/SampleConsensus). Camera position priors are read from Exif GPS tags through [ImageExifExtractor](https://github.com/ry-yoshida-dev/ImageExifExtractor), with an accuracy per image from its reported error or dilution of precision. Ground control points are triangulated from their image observations through [MultiViewGeometry](https://github.com/ry-yoshida-dev/MultiViewGeometry) for any camera model of [CameraParameter](https://github.com/ry-yoshida-dev/CameraParameter), fitted, and reported with the east, north, and up errors of control and check points.
 
 ## Installation
 
@@ -91,4 +91,29 @@ alignment = SimilarityAligner(robust=RobustAlignmentParameters()).align(
         model_centers[priors.image_indices], local
     )
 )
+```
+
+Georeference by ground control points and check the accuracy:
+
+```python
+from georeferencing import (
+    ControlPointGeoreferencer,
+    ControlPointObservations,
+    ControlPoints,
+)
+
+control = ControlPoints(
+    names=("GCP1", "GCP2", "GCP3", "CP1"),
+    coordinates=surveyed,  # (4, 3) eastings, northings, heights in `reference`
+    spatial_reference=reference,
+    horizontal_sigma=np.full(4, 0.02),
+    vertical_sigma=np.full(4, 0.03),
+    is_check_point=np.array([False, False, False, True]),
+)
+observations = ControlPointObservations(image_indices, point_indices, pixels)
+result = ControlPointGeoreferencer().georeference_observations(
+    control, cameras, observations, control.tangent_frame()
+)
+result.report.check.statistics  # RMSE east, north, up, horizontal, and total
+result.georeference.to_world(model_points, reference)
 ```
