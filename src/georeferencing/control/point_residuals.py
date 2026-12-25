@@ -22,6 +22,9 @@ class PointResiduals:
         Label of each point, N entries.
     errors : Float64Array
         East, north, and up errors in meters, shape (N, 3).
+    is_horizontal_measured : BoolArray
+        Whether each horizontal position was surveyed, shape (N,); the east and
+        north errors of the others are meaningless.
     is_height_measured : BoolArray
         Whether each height was surveyed, shape (N,); the up error of the others is
         meaningless.
@@ -37,6 +40,7 @@ class PointResiduals:
 
     names: tuple[str, ...]
     errors: Float64Array
+    is_horizontal_measured: BoolArray
     is_height_measured: BoolArray
     is_inlier: BoolArray
 
@@ -47,11 +51,11 @@ class PointResiduals:
             raise ValueError(
                 f"errors must have shape ({count}, 3), got {self.errors.shape}"
             )
-        if self.is_height_measured.shape != (count,) or self.is_inlier.shape != (
-            count,
-        ):
+        masks = (self.is_horizontal_measured, self.is_height_measured, self.is_inlier)
+        if any(mask.shape != (count,) for mask in masks):
             raise ValueError(
-                f"is_height_measured and is_inlier must have shape ({count},)"
+                "is_horizontal_measured, is_height_measured, and is_inlier must have "
+                + f"shape ({count},)"
             )
 
     @property
@@ -68,5 +72,7 @@ class PointResiduals:
         if not np.any(self.is_inlier):
             return None
         return ResidualStatistics.from_errors(
-            self.errors[self.is_inlier], self.is_height_measured[self.is_inlier]
+            self.errors[self.is_inlier],
+            self.is_height_measured[self.is_inlier],
+            self.is_horizontal_measured[self.is_inlier],
         )

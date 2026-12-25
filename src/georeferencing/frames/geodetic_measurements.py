@@ -22,15 +22,18 @@ class GeodeticMeasurements:
 
     Each measurement is an independent Gaussian in the east-north-up axes of its own
     place, with the same standard deviation east and north, as GNSS fixes and
-    surveys are specified.
+    surveys are specified. A component that was not measured has an infinite
+    standard deviation, so it carries no information: a GPS fix without altitude, a
+    point surveyed horizontally only, or a levelling benchmark known only in height.
 
     Parameters
     ----------
     position : GeodeticPosition
         Latitudes, longitudes, and ellipsoidal heights on ``geodetic_crs``, N entries.
     horizontal_sigma : Float64Array
-        Positive, finite standard deviation of the east and of the north component in
-        meters, shape (N,).
+        Positive standard deviation of the east and of the north component in
+        meters, shape (N,); ``inf`` where only the height was measured, so the
+        stored latitude and longitude are a placeholder.
     vertical_sigma : Float64Array
         Positive standard deviation of the height in meters, shape (N,); ``inf``
         where no height was measured, so the stored height is a placeholder.
@@ -40,7 +43,7 @@ class GeodeticMeasurements:
     Raises
     ------
     ValueError
-        If the standard deviations are misshapen or out of range.
+        If the standard deviations are misshapen, not positive, or both infinite.
     """
 
     position: GeodeticPosition
@@ -64,7 +67,7 @@ class GeodeticMeasurements:
         Parameters
         ----------
         horizontal_sigma : Float64Array
-            Standard deviations that must be positive and finite, shape (count,).
+            Standard deviations that must be positive or ``inf``, shape (count,).
         vertical_sigma : Float64Array
             Standard deviations that must be positive or ``inf``, shape (count,).
         count : int
@@ -73,19 +76,22 @@ class GeodeticMeasurements:
         Raises
         ------
         ValueError
-            If a shape is not (count,) or a value is out of range.
+            If a shape is not (count,), a value is not positive, or a measurement
+            has neither a horizontal nor a vertical standard deviation.
         """
         if horizontal_sigma.shape != (count,) or vertical_sigma.shape != (count,):
             raise ValueError(
                 f"standard deviations must have shape ({count},), "
                 + f"got {horizontal_sigma.shape} and {vertical_sigma.shape}"
             )
-        if not (
-            np.all(np.isfinite(horizontal_sigma)) and np.all(horizontal_sigma > 0.0)
-        ):
-            raise ValueError("horizontal_sigma must be positive and finite")
-        if np.any(np.isnan(vertical_sigma)) or not np.all(vertical_sigma > 0.0):
+        if not np.all(horizontal_sigma > 0.0):
+            raise ValueError("horizontal_sigma must be positive")
+        if not np.all(vertical_sigma > 0.0):
             raise ValueError("vertical_sigma must be positive")
+        if np.any(np.isinf(horizontal_sigma) & np.isinf(vertical_sigma)):
+            raise ValueError(
+                "every measurement needs a finite horizontal_sigma or vertical_sigma"
+            )
 
     @property
     def count(self) -> int:
@@ -98,6 +104,18 @@ class GeodeticMeasurements:
             N.
         """
         return len(self.position)
+
+    @property
+    def is_horizontal_measured(self) -> BoolArray:
+        """
+        Return whether each measurement has a latitude and longitude.
+
+        Returns
+        -------
+        BoolArray
+            ``True`` where the horizontal standard deviation is finite, shape (N,).
+        """
+        return np.isfinite(self.horizontal_sigma)
 
     @property
     def is_height_measured(self) -> BoolArray:

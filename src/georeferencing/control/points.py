@@ -26,12 +26,15 @@ class ControlPoints:
     names : tuple[str, ...]
         Distinct label of each point, N entries.
     coordinates : Float64Array
-        World coordinates in ``spatial_reference``, shape (N, 3).
+        World coordinates in ``spatial_reference``, shape (N, 3); components that
+        were not surveyed hold an approximate value, which places the point but
+        does not constrain the fit.
     spatial_reference : SpatialReference
         CRS and height reference of the coordinates.
     horizontal_sigma : Float64Array
         Positive standard deviation of the east and of the north component of each
-        survey in meters, shape (N,).
+        survey in meters, shape (N,); ``inf`` for a point known in height only, such
+        as a levelling benchmark.
     vertical_sigma : Float64Array
         Positive standard deviation of each surveyed height in meters, shape (N,);
         ``inf`` for a point surveyed horizontally only.
@@ -43,7 +46,7 @@ class ControlPoints:
     ------
     ValueError
         If the shapes disagree, names repeat, coordinates are not finite, or a
-        standard deviation is not positive (or a horizontal one not finite).
+        standard deviation is not positive, or both of a point are infinite.
     """
 
     names: tuple[str, ...]

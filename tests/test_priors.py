@@ -178,7 +178,7 @@ def test_priors_validate_their_inputs() -> None:
     with pytest.raises(ValueError, match="shape"):
         _ = PositionPriors(np.array([0, 1, 2]), measurements)
     with pytest.raises(ValueError, match="horizontal_sigma"):
-        _ = GeodeticMeasurements(position, np.array([1.0, np.inf]), np.ones(2))
+        _ = GeodeticMeasurements(position, np.array([1.0, -1.0]), np.ones(2))
     priors = PositionPriors(np.array([0, 1]), measurements)
     with pytest.raises(ValueError, match="frame"):
         _ = priors.to_local(

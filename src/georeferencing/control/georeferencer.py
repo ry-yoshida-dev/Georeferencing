@@ -10,6 +10,7 @@ from geo_coordinate import GeoCoordinates, LocalTangentPlane
 from multi_view_geometry import SimilarityAligner
 from rotation import SingleRotation
 
+from ..frames import GeodeticMeasurements
 from ..georeference import Georeference
 from .accuracy_report import AccuracyReport
 from .observations import ControlPointObservations
@@ -98,19 +99,18 @@ class ControlPointGeoreferencer:
         )
         is_inlier = np.ones(control.count, dtype=np.bool_)
         is_inlier[control_indices] = alignment.is_inlier
-        is_height_measured = measurements.is_height_measured
         report = AccuracyReport(
             control=self._residuals(
                 control,
+                measurements,
                 errors,
-                is_height_measured,
                 is_inlier,
                 is_known & ~control.is_check_point,
             ),
             check=self._residuals(
                 control,
+                measurements,
                 errors,
-                is_height_measured,
                 is_inlier,
                 is_known & control.is_check_point,
             ),
@@ -172,8 +172,8 @@ class ControlPointGeoreferencer:
     @staticmethod
     def _residuals(
         control: ControlPoints,
+        measurements: GeodeticMeasurements,
         errors: Float64Array,
-        is_height_measured: BoolArray,
         is_inlier: BoolArray,
         is_selected: BoolArray,
     ) -> PointResiduals:
@@ -182,6 +182,7 @@ class ControlPointGeoreferencer:
         return PointResiduals(
             names=tuple(control.names[index] for index in indices.tolist()),
             errors=errors[indices],
-            is_height_measured=is_height_measured[indices],
+            is_horizontal_measured=measurements.is_horizontal_measured[indices],
+            is_height_measured=measurements.is_height_measured[indices],
             is_inlier=is_inlier[indices],
         )

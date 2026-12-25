@@ -11,6 +11,7 @@ from multi_view_geometry import (
     ScaleConstraint,
     Similarity,
     SimilarityAligner,
+    SimilarityMethod,
     TriangulationMethod,
 )
 
@@ -191,7 +192,7 @@ def test_statistics_summarize_errors() -> None:
     assert statistics.horizontal_maximum == pytest.approx(0.05)
     assert statistics.height_count == 2
     empty = np.zeros(0, dtype=np.bool_)
-    assert PointResiduals((), np.zeros((0, 3)), empty, empty).statistics is None
+    assert PointResiduals((), np.zeros((0, 3)), empty, empty, empty).statistics is None
     with pytest.raises(ValueError, match="shape"):
         _ = ResidualStatistics.from_errors(np.zeros((0, 3)))
 
@@ -267,7 +268,11 @@ def test_statistics_leave_out_unsurveyed_heights_and_outliers() -> None:
     errors = np.array([[0.03, -0.04, 0.12], [-0.03, 0.04, np.nan], [9.0, 9.0, 9.0]])
     is_height_measured = np.array([True, False, True])
     residuals = PointResiduals(
-        ("A", "B", "C"), errors, is_height_measured, np.array([True, True, False])
+        ("A", "B", "C"),
+        errors,
+        np.ones(3, dtype=np.bool_),
+        is_height_measured,
+        np.array([True, True, False]),
     )
     statistics = residuals.statistics
     assert statistics is not None
@@ -285,6 +290,17 @@ def test_statistics_leave_out_unsurveyed_heights_and_outliers() -> None:
         _ = ResidualStatistics.from_errors(errors[1:2])
     with pytest.raises(ValueError, match="is_height_measured"):
         _ = ResidualStatistics.from_errors(errors, np.ones(2, dtype=np.bool_))
+    height_only = ResidualStatistics.from_errors(
+        np.array([[np.nan, np.nan, 0.12], [0.03, -0.04, 0.0]]),
+        np.array([True, True]),
+        np.array([False, True]),
+    )
+    assert (height_only.horizontal_count, height_only.height_count) == (1, 2)
+    np.testing.assert_allclose(
+        height_only.root_mean_square, [0.03, 0.04, math.sqrt(0.0072)]
+    )
+    assert height_only.total_root_mean_square == pytest.approx(0.05)
+    assert height_only.maximum == pytest.approx(0.05)
 
 
 def test_reports_leave_out_heights_that_were_not_surveyed() -> None:
@@ -340,3 +356,58 @@ def test_narrow_triangulation_angles_invalidate_points() -> None:
     )
     with pytest.raises(ValueError, match="minimum_triangulation_angle"):
         _ = ControlPointTriangulator(minimum_triangulation_angle=-0.1)
+
+
+@pytest.mark.parametrize(
+    ("horizontal_only", "height_only"),
+    [([2, 3, 4, 5], []), ([0, 1, 2], [3, 4, 5])],
+)
+def test_partially_surveyed_points_determine_the_georeference_jointly(
+    horizontal_only: list[int], height_only: list[int]
+) -> None:
+    # Too few points are surveyed in 3D to fit on their own, as with points surveyed
+    # horizontally only and levelling benchmarks known only in height.
+    scene = ControlScene.generate(is_check_point=CHECK)
+    horizontal_sigma = scene.control.horizontal_sigma.copy()
+    vertical_sigma = scene.control.vertical_sigma.copy()
+    coordinates = scene.control.coordinates.copy()
+    vertical_sigma[horizontal_only] = np.inf
+    coordinates[horizontal_only, 2] += 50.0  # placeholder heights
+    horizontal_sigma[height_only] = np.inf
+    coordinates[height_only, :2] += 5.0  # approximate horizontal positions
+    control = ControlPoints(
+        scene.control.names,
+        coordinates,
+        scene.control.spatial_reference,
+        horizontal_sigma,
+        vertical_sigma,
+        scene.control.is_check_point,
+    )
+    model = scene.truth.inverse.apply(scene.local_points)
+    for method in SimilarityMethod:
+        result = ControlPointGeoreferencer(
+            aligner=SimilarityAligner(estimator=method.build())
+        ).georeference(control, model, np.ones(8, dtype=np.bool_), scene.frame)
+        np.testing.assert_allclose(result.report.check.errors, 0.0, atol=1e-3)
+        report = result.report.control
+        np.testing.assert_array_equal(
+            report.is_horizontal_measured, np.isfinite(horizontal_sigma[:6])
+        )
+        statistics = report.statistics
+        assert statistics is not None
+        assert statistics.horizontal_count == 6 - len(height_only)
+        assert statistics.height_count == 6 - len(horizontal_only)
+        assert bool(np.all(np.less(statistics.root_mean_square, 1e-3)))
+
+
+def test_a_measurement_needs_some_accuracy() -> None:
+    scene = ControlScene.generate()
+    with pytest.raises(ValueError, match="finite horizontal_sigma or vertical_sigma"):
+        _ = ControlPoints(
+            scene.control.names,
+            scene.control.coordinates,
+            scene.control.spatial_reference,
+            np.full(8, np.inf),
+            np.full(8, np.inf),
+            scene.control.is_check_point,
+        )
