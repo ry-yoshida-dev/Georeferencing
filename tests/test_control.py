@@ -78,6 +78,13 @@ def test_robust_alignment_rejects_a_mismarked_point() -> None:
     errors = np.linalg.norm(result.report.control.errors, axis=1)
     assert float(np.sum(errors[2:3])) > 1.0
     assert float(np.max(np.delete(errors, 2))) < 0.1
+    np.testing.assert_array_equal(
+        result.report.control.is_inlier, np.not_equal(np.arange(8), 2)
+    )
+    statistics = result.report.control.statistics
+    assert statistics is not None
+    assert statistics.count == 7
+    assert statistics.maximum < 0.1
 
 
 def test_triangulation_reports_undetermined_points_and_reprojection() -> None:
@@ -167,7 +174,10 @@ def test_statistics_summarize_errors() -> None:
     )
     np.testing.assert_allclose(statistics.mean, [0.0, 0.0, 0.06])
     assert statistics.maximum == pytest.approx(0.13)
-    assert PointResiduals((), np.zeros((0, 3))).statistics is None
+    assert statistics.horizontal_maximum == pytest.approx(0.05)
+    assert statistics.height_count == 2
+    empty = np.zeros(0, dtype=np.bool_)
+    assert PointResiduals((), np.zeros((0, 3)), empty, empty).statistics is None
     with pytest.raises(ValueError, match="shape"):
         _ = ResidualStatistics.from_errors(np.zeros((0, 3)))
 
@@ -223,6 +233,61 @@ def test_control_points_validate_their_inputs() -> None:
             np.zeros(1, dtype=np.intp),
             np.full((1, 2), np.nan),
         )
+
+
+def test_statistics_leave_out_unsurveyed_heights_and_outliers() -> None:
+    errors = np.array([[0.03, -0.04, 0.12], [-0.03, 0.04, np.nan], [9.0, 9.0, 9.0]])
+    is_height_measured = np.array([True, False, True])
+    residuals = PointResiduals(
+        ("A", "B", "C"), errors, is_height_measured, np.array([True, True, False])
+    )
+    statistics = residuals.statistics
+    assert statistics is not None
+    assert (statistics.count, statistics.height_count) == (2, 1)
+    np.testing.assert_allclose(statistics.root_mean_square, [0.03, 0.04, 0.12])
+    assert statistics.horizontal_root_mean_square == pytest.approx(0.05)
+    assert statistics.total_root_mean_square == pytest.approx(0.13)
+    np.testing.assert_allclose(statistics.mean, [0.0, 0.0, 0.12])
+    horizontal_only = ResidualStatistics.from_errors(errors[1:2], np.array([False]))
+    assert horizontal_only.height_count == 0
+    assert math.isnan(horizontal_only.total_root_mean_square)
+    assert bool(np.isnan(horizontal_only.root_mean_square[2:]).all())
+    assert horizontal_only.horizontal_root_mean_square == pytest.approx(0.05)
+    with pytest.raises(ValueError, match="finite"):
+        _ = ResidualStatistics.from_errors(errors[1:2])
+    with pytest.raises(ValueError, match="is_height_measured"):
+        _ = ResidualStatistics.from_errors(errors, np.ones(2, dtype=np.bool_))
+
+
+def test_reports_leave_out_heights_that_were_not_surveyed() -> None:
+    scene = ControlScene.generate(is_check_point=CHECK)
+    vertical_sigma = scene.control.vertical_sigma.copy()
+    vertical_sigma[[1, 7]] = np.inf
+    coordinates = scene.control.coordinates.copy()
+    coordinates[[1, 7], 2] += 50.0  # placeholder heights
+    control = ControlPoints(
+        scene.control.names,
+        coordinates,
+        scene.control.spatial_reference,
+        scene.control.horizontal_sigma,
+        vertical_sigma,
+        scene.control.is_check_point,
+    )
+    result = ControlPointGeoreferencer().georeference_observations(
+        control, scene.model_cameras, scene.observations, scene.frame
+    )
+    np.testing.assert_array_equal(
+        result.report.control.is_height_measured,
+        np.not_equal(np.arange(6), 1),
+    )
+    assert bool(np.all(np.greater(np.abs(result.report.check.errors[1:, 2:]), 49.0)))
+    check = result.report.check.statistics
+    control_statistics = result.report.control.statistics
+    assert check is not None and control_statistics is not None
+    assert (check.count, check.height_count) == (2, 1)
+    assert control_statistics.height_count == 5
+    assert check.total_root_mean_square < 1e-4
+    assert control_statistics.total_root_mean_square < 1e-4
 
 
 def test_narrow_triangulation_angles_invalidate_points() -> None:

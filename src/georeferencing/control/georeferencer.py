@@ -100,11 +100,24 @@ class ControlPointGeoreferencer:
             georeference.to_local(np.where(is_known[:, np.newaxis], points, 0.0))
             - local.positions,
         )
+        is_inlier = np.ones(control.count, dtype=np.bool_)
+        is_inlier[control_indices] = alignment.is_inlier
+        is_height_measured = measurements.is_height_measured
         report = AccuracyReport(
             control=self._residuals(
-                control, errors, is_known & ~control.is_check_point
+                control,
+                errors,
+                is_height_measured,
+                is_inlier,
+                is_known & ~control.is_check_point,
             ),
-            check=self._residuals(control, errors, is_known & control.is_check_point),
+            check=self._residuals(
+                control,
+                errors,
+                is_height_measured,
+                is_inlier,
+                is_known & control.is_check_point,
+            ),
         )
         return ControlPointGeoreference(
             georeference, alignment, control_indices, report
@@ -159,11 +172,17 @@ class ControlPointGeoreferencer:
 
     @staticmethod
     def _residuals(
-        control: ControlPoints, errors: Float64Array, is_selected: BoolArray
+        control: ControlPoints,
+        errors: Float64Array,
+        is_height_measured: BoolArray,
+        is_inlier: BoolArray,
+        is_selected: BoolArray,
     ) -> PointResiduals:
         """Gather the errors of selected points."""
         indices = np.flatnonzero(is_selected)
         return PointResiduals(
             names=tuple(control.names[index] for index in indices.tolist()),
             errors=errors[indices],
+            is_height_measured=is_height_measured[indices],
+            is_inlier=is_inlier[indices],
         )
