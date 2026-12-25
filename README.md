@@ -88,7 +88,7 @@ model = (local - local[0]) / 4.0  # the same points in a reconstruction
 result = ControlPointGeoreferencer().georeference(
     control, model, np.ones(4, dtype=np.bool_), control.tangent_frame()
 )
-result.report.check.statistics  # RMSE east, north, up, horizontal, and total
+result.report.check.statistics  # RMSE, NSSDA accuracy at 95 %, CE90, and LE90
 result.georeference.to_world(model, reference)  # back to `surveyed`
 ```
 

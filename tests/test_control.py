@@ -441,3 +441,20 @@ def test_reports_predict_the_precision_of_each_point() -> None:
         triangulated.point_reprojection_errors[:1], [math.sqrt(np.mean(first**2))]
     )
     assert bool(np.all(np.less(triangulated.point_reprojection_errors, 1.0)))
+
+
+def test_statistics_give_the_accuracy_figures_of_the_standards() -> None:
+    errors = np.array([[0.03, 0.04, 0.1], [-0.03, -0.04, -0.1]])
+    statistics = ResidualStatistics.from_errors(errors)
+    # NSSDA's 2.4477 times the mean of the components is 1.7308 RMSEr when equal.
+    assert statistics.horizontal_accuracy_95 == pytest.approx(2.4477 * 0.035)
+    assert statistics.circular_error_90 == pytest.approx(2.1460 * 0.035)
+    assert statistics.vertical_accuracy_95 == pytest.approx(0.196)
+    assert statistics.linear_error_90 == pytest.approx(0.16449)
+    equal = ResidualStatistics.from_errors(np.array([[0.05, 0.05, 0.0]]))
+    assert equal.horizontal_accuracy_95 == pytest.approx(
+        1.7308 * equal.horizontal_root_mean_square, rel=1e-4
+    )
+    elongated = ResidualStatistics.from_errors(np.array([[0.01, 0.05, 0.0]]))
+    assert math.isnan(elongated.horizontal_accuracy_95)
+    assert math.isnan(elongated.circular_error_90)
