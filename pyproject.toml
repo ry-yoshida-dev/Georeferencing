@@ -26,7 +26,7 @@ dependencies = [
     "pillow>=11.0",
     "array-type @ git+https://github.com/ry-yoshida-dev/ArrayType.git",
     "rotation @ git+https://github.com/ry-yoshida-dev/Rotation.git",
-    "camera-parameter @ git+https://github.com/ry-yoshida-dev/CameraParameter.git@v0.3.1",
+    "camera-parameter @ git+https://github.com/ry-yoshida-dev/CameraParameter.git",
     "multi-view-geometry @ git+https://github.com/ry-yoshida-dev/MultiViewGeometry.git",
     "geo-coordinate @ git+https://github.com/ry-yoshida-dev/GeoCoordinate.git",
     "image-exif-extractor @ git+https://github.com/ry-yoshida-dev/ImageExifExtractor.git",
