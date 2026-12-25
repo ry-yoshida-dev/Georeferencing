@@ -5,13 +5,11 @@ from typing import override
 
 import numpy as np
 from array_type import Float64Array
-from rotation import RotationMatrix, RotationVector
 
 from ..constraints import AlignmentConstraints
 from ..point_correspondences import PointCorrespondences
-from ..rotation_constraint import RotationConstraint
-from ..scale_constraint import ScaleConstraint
 from ..similarity import Similarity
+from ..similarity_linearization import SimilarityLinearization
 from ..similarity_solver import SimilaritySolver
 from .closed_form import ClosedFormSimilaritySolver
 
@@ -117,13 +115,16 @@ class MahalanobisSimilaritySolver(SimilaritySolver):
         target_size = float(np.sqrt(weights @ np.sum(target**2, axis=1))) + 1.0
         cost = self._cost(correspondences, source, target, rotation, scale, offset)
         for _ in range(self.max_iterations):
-            jacobians, residuals = self._linearize(
-                source, target, rotation, scale, offset, constraints
+            linearization = SimilarityLinearization.at(
+                source,
+                target,
+                correspondences.information,
+                rotation,
+                scale,
+                offset,
+                constraints,
             )
-            weighted = np.swapaxes(jacobians, 1, 2) @ correspondences.information
-            normal = np.sum(weighted @ jacobians, axis=0)
-            gradient = np.sum(weighted @ residuals[:, :, np.newaxis], axis=0)[:, 0]
-            step = self._gauss_newton_step(normal, gradient)
+            step = self._gauss_newton_step(linearization)
             translation_step = float(np.linalg.norm(step[-3:], np.inf)) / target_size
             angle_step = (
                 float(np.linalg.norm(step[:-3], np.inf)) if len(step) > 3 else 0.0
@@ -131,7 +132,9 @@ class MahalanobisSimilaritySolver(SimilaritySolver):
             is_converged = max(translation_step, angle_step) < self.step_tolerance
             is_accepted = False
             for _ in range(_MAXIMUM_HALVINGS):
-                candidate = self._updated(rotation, scale, offset, step, constraints)
+                candidate = SimilarityLinearization.updated(
+                    rotation, scale, offset, step, constraints
+                )
                 candidate_cost = self._cost(correspondences, source, target, *candidate)
                 if candidate_cost <= cost * (1.0 + _COST_ROUNDING):
                     rotation, scale, offset = candidate
@@ -145,23 +148,17 @@ class MahalanobisSimilaritySolver(SimilaritySolver):
         return Similarity(scale=scale, rotation=rotation, translation=translation)
 
     def _gauss_newton_step(
-        self, normal: Float64Array, gradient: Float64Array
+        self, linearization: SimilarityLinearization
     ) -> Float64Array:
-        """Solve the Jacobi-equilibrated normal equations, checking their condition."""
-        diagonal = np.diagonal(normal)
-        if not np.all(diagonal > 0.0):
+        """Solve the equilibrated normal equations, checking their condition."""
+        system = linearization.equilibrated_normal(self.condition_limit)
+        if system is None:
             raise ValueError(
                 "the information of the pairs does not determine the transform"
             )
-        equilibration = 1.0 / np.sqrt(diagonal)
-        equilibrated = equilibration[:, np.newaxis] * normal * equilibration
-        eigenvalues = np.linalg.eigvalsh(equilibrated)
-        if not eigenvalues[0] * self.condition_limit > eigenvalues[-1]:
-            raise ValueError(
-                "the information of the pairs does not determine the transform"
-            )
+        scaling, equilibrated = system
         return np.asarray(
-            -equilibration * np.linalg.solve(equilibrated, equilibration * gradient),
+            -scaling * np.linalg.solve(equilibrated, scaling * linearization.gradient),
             dtype=np.float64,
         )
 
@@ -177,65 +174,3 @@ class MahalanobisSimilaritySolver(SimilaritySolver):
         """Return the sum of squared Mahalanobis distances."""
         residuals = scale * source @ rotation.T + offset - target
         return float(np.sum(correspondences.squared_mahalanobis(residuals)))
-
-    @staticmethod
-    def _linearize(
-        source: Float64Array,
-        target: Float64Array,
-        rotation: Float64Array,
-        scale: float,
-        offset: Float64Array,
-        constraints: AlignmentConstraints,
-    ) -> tuple[Float64Array, Float64Array]:
-        """Return the Jacobians (N, 3, k) and residuals (N, 3) of the free parameters."""
-        rotated = scale * source @ rotation.T
-        residuals = rotated + offset - target
-        count = len(source)
-        columns: list[Float64Array] = []
-        match constraints.rotation:
-            case RotationConstraint.FREE:
-                columns.append(
-                    -np.cross(rotated[:, :, np.newaxis], np.eye(3)[np.newaxis], axis=1)
-                )
-            case RotationConstraint.VERTICAL_AXIS:
-                columns.append(
-                    np.cross(constraints.vertical_axis, rotated)[:, :, np.newaxis]
-                )
-            case RotationConstraint.FIXED:
-                pass
-        match constraints.scale:
-            case ScaleConstraint.FREE:
-                columns.append(rotated[:, :, np.newaxis])
-            case ScaleConstraint.FIXED:
-                pass
-        columns.append(np.broadcast_to(np.eye(3), (count, 3, 3)))
-        return np.concatenate(columns, axis=2), residuals
-
-    @staticmethod
-    def _updated(
-        rotation: Float64Array,
-        scale: float,
-        offset: Float64Array,
-        step: Float64Array,
-        constraints: AlignmentConstraints,
-    ) -> tuple[Float64Array, float, Float64Array]:
-        """Apply a step of the free parameters."""
-        index = 0
-        match constraints.rotation:
-            case RotationConstraint.FREE:
-                rotation_vector = step[:3]
-                index = 3
-            case RotationConstraint.VERTICAL_AXIS:
-                rotation_vector = constraints.vertical_axis * step[:1]
-                index = 1
-            case RotationConstraint.FIXED:
-                rotation_vector = np.zeros(3)
-        increment = RotationMatrix.from_rotation(
-            RotationVector(value=rotation_vector)
-        ).value
-        match constraints.scale:
-            case ScaleConstraint.FREE:
-                scale = scale * float(np.exp(step[index : index + 1]).reshape(()))
-            case ScaleConstraint.FIXED:
-                pass
-        return increment @ rotation, scale, offset + step[-3:]

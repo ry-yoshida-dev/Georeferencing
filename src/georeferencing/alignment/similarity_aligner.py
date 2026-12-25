@@ -60,7 +60,9 @@ class SimilarityAligner:
         similarity = self.solver.solve(
             correspondences.subset(is_inlier), self.constraints
         )
-        return AlignmentResult.from_fit(similarity, correspondences, is_inlier)
+        return AlignmentResult.from_fit(
+            similarity, correspondences, is_inlier, self.constraints
+        )
 
     def _consensus_inliers(
         self,

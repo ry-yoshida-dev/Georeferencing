@@ -17,6 +17,7 @@ from .scale_estimator import ScaleEstimator
 from .similarities import Similarities
 from .similarity import Similarity
 from .similarity_aligner import SimilarityAligner
+from .similarity_linearization import SimilarityLinearization
 from .similarity_method import SimilarityMethod
 from .similarity_solver import SimilaritySolver
 from .similarity_solvers import ClosedFormSimilaritySolver, MahalanobisSimilaritySolver
@@ -42,6 +43,7 @@ __all__ = [
     "Similarity",
     "SimilarityAligner",
     "SimilarityConsensusSolver",
+    "SimilarityLinearization",
     "SimilarityMethod",
     "SimilaritySolver",
     "WorldTransformable",

@@ -383,3 +383,75 @@ def test_batch_flags_undetermined_groups() -> None:
     np.testing.assert_array_equal(is_valid, [True, False, False])
     assert np.all(np.isfinite(batch.parameters))
     assert_same(batch.similarity(0), scene.truth)
+
+
+def test_result_reports_redundancy_and_variance_factor() -> None:
+    scene = SimilarityScene.generate(
+        400, seed=26, horizontal_sigma=0.1, vertical_sigma=0.3
+    )
+    deviations = np.tile([0.1, 0.1, 0.3], (400, 1))
+    deviations[:100, 2] = np.inf
+    correspondences = PointCorrespondences.with_standard_deviations(
+        scene.source, scene.target, deviations
+    )
+    result = SimilarityAligner().align(correspondences)
+    assert result.observation_count == 3 * 400 - 100
+    assert result.degrees_of_freedom == 7
+    assert result.redundancy == 3 * 400 - 100 - 7
+    assert result.variance_factor == pytest.approx(1.0, abs=0.15)
+    optimistic = PointCorrespondences.with_standard_deviations(
+        scene.source, scene.target, 0.5 * deviations
+    )
+    assert SimilarityAligner().align(optimistic).variance_factor == pytest.approx(
+        4.0, rel=0.15
+    )
+    constrained = SimilarityAligner(
+        constraints=AlignmentConstraints(
+            rotation=RotationConstraint.VERTICAL_AXIS, scale=ScaleConstraint.FIXED
+        )
+    )
+    assert constrained.align(correspondences).degrees_of_freedom == 4
+    shift_only = SimilarityAligner(
+        constraints=AlignmentConstraints(
+            rotation=RotationConstraint.FIXED, scale=ScaleConstraint.FIXED
+        )
+    )
+    exact = shift_only.align(
+        PointCorrespondences.unweighted(scene.source[:1], scene.target[:1])
+    )
+    assert exact.redundancy == 0
+    assert math.isnan(exact.variance_factor)
+
+
+def test_result_covariance_matches_the_spread_of_estimates() -> None:
+    generator = np.random.default_rng(27)
+    scene = SimilarityScene.generate(15, seed=27)
+    sigmas = np.array([0.2, 0.2, 0.6])
+    deviations = np.broadcast_to(sigmas, (15, 3))
+    deviations_from_truth: list[Float64Array] = []
+    covariance = np.zeros((7, 7))
+    for _ in range(250):
+        target = scene.target + generator.normal(size=(15, 3)) * sigmas
+        result = SimilarityAligner().align(
+            PointCorrespondences.with_standard_deviations(
+                scene.source, target, deviations
+            )
+        )
+        assert result.covariance is not None
+        covariance = result.covariance
+        estimate = result.similarity
+        rotation_error = estimate.rotation @ scene.truth.rotation.T
+        angle = RotationVector.from_rotation(RotationMatrix(value=rotation_error))
+        deviations_from_truth.append(
+            np.concatenate(
+                [
+                    np.asarray(angle.value, dtype=np.float64),
+                    [math.log(estimate.scale / scene.truth.scale)],
+                    estimate.translation - scene.truth.translation,
+                ]
+            )
+        )
+    empirical = np.cov(np.array(deviations_from_truth).T)
+    np.testing.assert_allclose(
+        np.diagonal(empirical), np.diagonal(covariance), rtol=0.3
+    )
