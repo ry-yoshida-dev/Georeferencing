@@ -16,6 +16,8 @@ from ..similarity_solver import SimilaritySolver
 from .closed_form import ClosedFormSimilaritySolver
 
 _MAXIMUM_HALVINGS = 30
+# Relative cost increase accepted as rounding at convergence.
+_COST_ROUNDING = 1e-15
 
 
 @dataclass(frozen=True)
@@ -32,7 +34,8 @@ class MahalanobisSimilaritySolver(SimilaritySolver):
     rotation updated on the manifold (``R ← exp(δ) R``) and the scale in logarithm
     (``s ← s·exp(σ)``) so it stays positive; points are centered first, so
     Earth-centred coordinates lose no precision. A step that would raise the cost
-    is halved. For isotropic information it returns the closed-form solution.
+    is halved, and iteration stops once the full step is below the tolerance. For
+    isotropic information it returns the closed-form solution.
 
     Parameters
     ----------
@@ -44,8 +47,9 @@ class MahalanobisSimilaritySolver(SimilaritySolver):
         Convergence threshold on the rotation and log-scale steps, and on the
         translation step relative to the spread of the targets.
     condition_limit : float, default 1e12
-        Largest condition number of the normal matrix; above it the information
-        does not determine the transform.
+        Largest condition number of the normal matrix after Jacobi equilibration,
+        which removes the disparity of units between rotation, scale, and
+        translation; above it the information does not determine the transform.
 
     Raises
     ------
@@ -119,35 +123,47 @@ class MahalanobisSimilaritySolver(SimilaritySolver):
             weighted = np.swapaxes(jacobians, 1, 2) @ correspondences.information
             normal = np.sum(weighted @ jacobians, axis=0)
             gradient = np.sum(weighted @ residuals[:, :, np.newaxis], axis=0)[:, 0]
-            eigenvalues = np.linalg.eigvalsh(normal)
-            if not eigenvalues[0] * self.condition_limit > eigenvalues[-1]:
-                raise ValueError(
-                    "the information of the pairs does not determine the transform"
-                )
-            step: Float64Array = np.asarray(
-                -np.linalg.solve(normal, gradient), dtype=np.float64
+            step = self._gauss_newton_step(normal, gradient)
+            translation_step = float(np.linalg.norm(step[-3:], np.inf)) / target_size
+            angle_step = (
+                float(np.linalg.norm(step[:-3], np.inf)) if len(step) > 3 else 0.0
             )
+            is_converged = max(translation_step, angle_step) < self.step_tolerance
             is_accepted = False
             for _ in range(_MAXIMUM_HALVINGS):
                 candidate = self._updated(rotation, scale, offset, step, constraints)
                 candidate_cost = self._cost(correspondences, source, target, *candidate)
-                if candidate_cost <= cost:
+                if candidate_cost <= cost * (1.0 + _COST_ROUNDING):
                     rotation, scale, offset = candidate
                     cost = candidate_cost
                     is_accepted = True
                     break
                 step = 0.5 * step
-            translation_step = float(np.linalg.norm(step[-3:], np.inf)) / target_size
-            angle_step = (
-                float(np.linalg.norm(step[:-3], np.inf)) if len(step) > 3 else 0.0
-            )
-            if (
-                not is_accepted
-                or max(translation_step, angle_step) < self.step_tolerance
-            ):
+            if is_converged or not is_accepted:
                 break
         translation = target_mean + offset - scale * (rotation @ source_mean)
         return Similarity(scale=scale, rotation=rotation, translation=translation)
+
+    def _gauss_newton_step(
+        self, normal: Float64Array, gradient: Float64Array
+    ) -> Float64Array:
+        """Solve the Jacobi-equilibrated normal equations, checking their condition."""
+        diagonal = np.diagonal(normal)
+        if not np.all(diagonal > 0.0):
+            raise ValueError(
+                "the information of the pairs does not determine the transform"
+            )
+        equilibration = 1.0 / np.sqrt(diagonal)
+        equilibrated = equilibration[:, np.newaxis] * normal * equilibration
+        eigenvalues = np.linalg.eigvalsh(equilibrated)
+        if not eigenvalues[0] * self.condition_limit > eigenvalues[-1]:
+            raise ValueError(
+                "the information of the pairs does not determine the transform"
+            )
+        return np.asarray(
+            -equilibration * np.linalg.solve(equilibrated, equilibration * gradient),
+            dtype=np.float64,
+        )
 
     @staticmethod
     def _cost(

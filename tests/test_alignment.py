@@ -253,6 +253,18 @@ def test_mahalanobis_rejects_information_that_leaves_the_transform_free() -> Non
     )
     with pytest.raises(ValueError, match="determine"):
         _ = MahalanobisSimilaritySolver().solve(correspondences, AlignmentConstraints())
+    # Known almost only along x on the plane z = -y, rotations about y and z move
+    # every point alike along x: the closed-form start exists, the refinement does
+    # not, whatever the units.
+    generator = np.random.default_rng(0)
+    source = generator.normal(size=(6, 3))
+    source[:, 2] = -source[:, 1]
+    deviations = np.tile([1.0, 10.0**7.5, 10.0**7.5], (6, 1))
+    nearly_free = PointCorrespondences.with_standard_deviations(
+        source, 2.0 * source + 1.0, deviations
+    )
+    with pytest.raises(ValueError, match="information"):
+        _ = MahalanobisSimilaritySolver().solve(nearly_free, AlignmentConstraints())
 
 
 def test_aligner_reports_errors() -> None:
@@ -301,6 +313,37 @@ def test_invalid_settings_raise() -> None:
         _ = PointCorrespondences(
             np.zeros((1, 3)), np.zeros((1, 3)), -np.eye(3)[np.newaxis]
         )
+
+
+def test_mahalanobis_holds_at_regional_extent() -> None:
+    generator = np.random.default_rng(21)
+    truth = SimilarityScene.generate(3, seed=21).truth
+    source = generator.uniform(-1.5e5, 1.5e5, size=(30, 3))
+    source[:, 2] *= 1e-2
+    sigmas = np.array([0.05, 0.05, 0.1])
+    target = truth.apply(source) + generator.normal(size=(30, 3)) * sigmas
+    correspondences = PointCorrespondences.with_standard_deviations(
+        source, target, np.broadcast_to(sigmas, (30, 3))
+    )
+    estimate = MahalanobisSimilaritySolver().solve(
+        correspondences, AlignmentConstraints()
+    )
+    errors = estimate.apply(source) - truth.apply(source)
+    assert float(np.max(np.linalg.norm(errors, axis=1))) < 0.1
+
+
+def test_zero_iterations_return_the_closed_form() -> None:
+    scene = SimilarityScene.generate(
+        20, seed=22, horizontal_sigma=0.2, vertical_sigma=2.0
+    )
+    constraints = AlignmentConstraints()
+    assert_same(
+        MahalanobisSimilaritySolver(max_iterations=0).solve(
+            scene.correspondences, constraints
+        ),
+        ClosedFormSimilaritySolver().solve(scene.correspondences, constraints),
+        1e-12,
+    )
 
 
 @pytest.mark.parametrize("solver", SOLVERS)
