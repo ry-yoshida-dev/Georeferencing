@@ -24,7 +24,7 @@ class ExifPositionReader:
     Latitude, longitude, and altitude come from ImageExifExtractor's
     ``gps_coordinate``; the accuracy from ``GPSHPositioningError``, ``GPSDOP``, and
     ``GPSMeasureMode`` (see `GpsUncertainty`). Images without a latitude and
-    longitude get no prior. An image without an altitude, or with a 2D fix, gets a
+    longitude, or by default with the null position (0, 0), get no prior. An image without an altitude, or with a 2D fix, gets a
     placeholder height, the median of the others, with an infinite vertical
     standard deviation, so it constrains the horizontal position only.
 
@@ -40,11 +40,15 @@ class ExifPositionReader:
         How the accuracy of each fix is derived.
     geodetic_crs : GeodeticCrs, default GeodeticCrs.WGS84
         Datum of the recorded coordinates, WGS 84 for GNSS.
+    is_null_island_dropped : bool, default True
+        Whether a latitude and longitude of exactly zero, which receivers and apps
+        write when they have no fix, is treated as no position.
     """
 
     altitude: VerticalReference
     uncertainty: GpsUncertainty = field(default_factory=GpsUncertainty)
     geodetic_crs: GeodeticCrs = GeodeticCrs.WGS84
+    is_null_island_dropped: bool = True
 
     def read(self, metadata: Sequence[ExifMetadata]) -> PositionPriors:
         """
@@ -73,7 +77,11 @@ class ExifPositionReader:
         vertical: list[float] = []
         for index, image in enumerate(metadata):
             coordinate = image.gps_coordinate
-            if coordinate is None:
+            if coordinate is None or (
+                self.is_null_island_dropped
+                and not np.any(coordinate.latitude.degree)
+                and not np.any(coordinate.longitude.degree)
+            ):
                 continue
             mode_text = image.find_text(ExifIFD.GPS, GPS.GPSMeasureMode)
             is_height_measured = coordinate.altitude is not None and (

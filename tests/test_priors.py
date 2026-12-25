@@ -175,3 +175,27 @@ def test_priors_validate_their_inputs() -> None:
     priors = PositionPriors(np.array([0, 1]), measurements)
     with pytest.raises(ValueError, match="frame"):
         _ = priors.to_local(TangentFrame(35.0, 139.0, geodetic_crs=GeodeticCrs.JGD2011))
+
+
+def test_reader_drops_null_island_unless_asked_not_to() -> None:
+    metadata = [
+        ExifImage(0.0, 0.0, 10.0).metadata(),
+        ExifImage(0.0, 0.5, 10.0).metadata(),
+    ]
+    reader = ExifPositionReader(VerticalReference.ellipsoidal())
+    np.testing.assert_array_equal(reader.read(metadata).image_indices, [1])
+    keeping = ExifPositionReader(
+        VerticalReference.ellipsoidal(), is_null_island_dropped=False
+    )
+    np.testing.assert_array_equal(keeping.read(metadata).image_indices, [0, 1])
+
+
+def test_reader_without_any_altitude_leaves_heights_free() -> None:
+    images = [ExifImage(35.0 + 0.001 * index, 139.0) for index in range(4)]
+    priors = ExifPositionReader(VerticalReference.ellipsoidal()).read(
+        [image.metadata() for image in images]
+    )
+    assert priors.count == 4
+    assert not bool(priors.measurements.is_height_measured.any())
+    local = priors.to_local(priors.tangent_frame())
+    assert bool(np.all(np.isfinite(local.positions)))
