@@ -35,7 +35,7 @@ from georeferencing import (
 # With a geoid grid: GridGeoidUndulation(Geoid(GeoidModel.EGM2008, path))
 reference = SpatialReference(
     JapanPlaneRectangularZone(9),
-    VerticalReference.orthometric(ConstantGeoidUndulation(36.7)),
+    VerticalReference.orthometric(ConstantGeoidUndulation(36.7, GeodeticCrs.JGD2011)),
 )
 surveyed = np.array(
     [

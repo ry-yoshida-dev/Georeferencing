@@ -5,6 +5,7 @@ from typing import override
 
 import numpy as np
 from array_type import Float64Array
+from geo_coordinate import GeoCoordinates, GeodeticCrs
 
 from ..geoid_undulation import GeoidUndulation
 
@@ -21,7 +22,10 @@ class ConstantGeoidUndulation(GeoidUndulation):
     Parameters
     ----------
     height : float
-        Geoid height above the ellipsoid in meters.
+        Geoid height above the ellipsoid of ``geodetic_crs`` in meters.
+    geodetic_crs : GeodeticCrs
+        Datum of the model or benchmark the height was read from, such as JGD2011
+        for GSIGEO2011 and JPGEO2024 or WGS 84 for EGM2008.
 
     Raises
     ------
@@ -30,6 +34,7 @@ class ConstantGeoidUndulation(GeoidUndulation):
     """
 
     height: float
+    geodetic_crs: GeodeticCrs
 
     def __post_init__(self) -> None:
         """Validate the height."""
@@ -37,30 +42,18 @@ class ConstantGeoidUndulation(GeoidUndulation):
             raise ValueError(f"height must be finite, got {self.height}")
 
     @override
-    def heights(self, latitude: Float64Array, longitude: Float64Array) -> Float64Array:
+    def heights(self, coordinates: GeoCoordinates) -> Float64Array:
         """
         Return the constant geoid height at every place.
 
         Parameters
         ----------
-        latitude : Float64Array
-            Geodetic latitudes in degrees, shape (N,).
-        longitude : Float64Array
-            Longitudes in degrees, shape (N,).
+        coordinates : GeoCoordinates
+            Latitudes and longitudes on ``geodetic_crs``, N places.
 
         Returns
         -------
         Float64Array
             ``height`` repeated, shape (N,).
-
-        Raises
-        ------
-        ValueError
-            If the arrays are not 1D of the same shape.
         """
-        if latitude.ndim != 1 or latitude.shape != longitude.shape:
-            raise ValueError(
-                "latitude and longitude must be 1D arrays of the same shape, "
-                + f"got {latitude.shape} and {longitude.shape}"
-            )
-        return np.full(latitude.shape, self.height)
+        return np.full(len(coordinates), self.height)

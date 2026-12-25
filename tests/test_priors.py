@@ -27,7 +27,9 @@ from georeferencing import (
 from .exif_images import ExifImage
 from .similarity_scene import SimilarityScene
 
-GEOID = VerticalReference.orthometric(ConstantGeoidUndulation(36.7))
+GEOID = VerticalReference.orthometric(
+    ConstantGeoidUndulation(36.7, GeodeticCrs.JGD2011)
+)
 
 
 def test_conventions_convert_radii_to_standard_deviations() -> None:
@@ -211,3 +213,8 @@ def test_reader_without_any_altitude_leaves_heights_free() -> None:
     assert not bool(priors.measurements.is_height_measured.any())
     local = priors.to_local(priors.tangent_frame())
     assert bool(np.all(np.isfinite(local.positions)))
+
+
+def test_reader_refuses_a_geoid_on_another_ellipsoid() -> None:
+    with pytest.raises(ValueError, match="ellipsoids differ"):
+        _ = ExifPositionReader(GEOID, geodetic_crs=GeodeticCrs.TOKYO)

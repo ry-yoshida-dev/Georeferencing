@@ -43,12 +43,22 @@ class ExifPositionReader:
     is_null_island_dropped : bool, default True
         Whether a latitude and longitude of exactly zero, which receivers and apps
         write when they have no fix, is treated as no position.
+
+    Raises
+    ------
+    ValueError
+        If the geoid of ``altitude`` is on an ellipsoid other than that of
+        ``geodetic_crs``.
     """
 
     altitude: VerticalReference
     uncertainty: GpsUncertainty = field(default_factory=GpsUncertainty)
     geodetic_crs: GeodeticCrs = GeodeticCrs.WGS84
     is_null_island_dropped: bool = True
+
+    def __post_init__(self) -> None:
+        """Check that the altitudes reach the ellipsoid of the coordinates."""
+        self.altitude.check_ellipsoid(self.geodetic_crs, self.geodetic_crs)
 
     def read(self, metadata: Sequence[ExifMetadata]) -> PositionPriors:
         """
@@ -129,7 +139,11 @@ class ExifPositionReader:
         is_measured = np.isfinite(altitudes)
         heights = np.zeros(len(altitudes))
         heights[is_measured] = self.altitude.to_ellipsoidal(
-            latitude[is_measured], longitude[is_measured], altitudes[is_measured]
+            GeoCoordinates.from_degrees(
+                latitude=latitude[is_measured], longitude=longitude[is_measured]
+            ),
+            altitudes[is_measured],
+            self.geodetic_crs,
         )
         if np.any(is_measured):
             heights[~is_measured] = np.median(heights[is_measured])

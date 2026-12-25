@@ -8,7 +8,6 @@ from array_type import Float64Array
 from geo_coordinate import (
     CoordinateReferenceSystem,
     DatumTransformation,
-    Ellipsoid,
     GeoCoordinates,
     GeodeticCrs,
     GeodeticPosition,
@@ -17,9 +16,6 @@ from geo_coordinate import (
 )
 
 from .vertical import VerticalReference
-
-# Ellipsoids whose heights agree to below a millimeter.
-_GEOCENTRIC_ELLIPSOIDS = frozenset({Ellipsoid.GRS80, Ellipsoid.WGS84})
 
 
 @dataclass(frozen=True, eq=False)
@@ -35,10 +31,10 @@ class SpatialReference:
     Conversions to geodetic positions on another datum pass through GeoCoordinate's
     datum transformation, which shifts latitudes and longitudes only; heights are
     carried over, as PROJ's horizontal transformations between these datums do.
-    Ellipsoidal heights are therefore carried only between datums on the same
-    ellipsoid, GRS80 and WGS84 counting as one (they differ by less than a
-    millimeter in height); between others, such as the Bessel ellipsoid of the Tokyo
-    datum and GRS80, they differ by tens of meters and the conversion is refused.
+    Ellipsoidal heights, those given or those an orthometric height reaches on the
+    datum of its geoid, are therefore carried only to a datum on the same ellipsoid
+    (see `VerticalReference`): orthometric heights on the Tokyo datum convert to
+    JGD2011 or WGS 84 with a geoid of JGD2011 or WGS 84, but not to the Tokyo datum.
 
     Parameters
     ----------
@@ -103,21 +99,20 @@ class SpatialReference:
         RuntimeError
             If no datum transformation of known accuracy joins the datums.
         """
-        self._check_height_datum(geodetic_crs)
+        self.vertical.check_ellipsoid(self.crs.geodetic_crs, geodetic_crs)
         values = np.asarray(coordinates, dtype=np.float64)
         if values.ndim != 2 or values.shape[1] != 3:
             raise ValueError(f"coordinates must have shape (N, 3), got {values.shape}")
         if not np.all(np.isfinite(values)):
             raise ValueError("coordinates must be finite")
-        places = self._places(values[:, :2], geodetic_crs)
-        latitude = places.latitude.degree
-        longitude = places.longitude.degree
+        located = self._places(values[:, :2], geodetic_crs)
+        places = GeoCoordinates.from_degrees(
+            latitude=located.latitude.degree, longitude=located.longitude.degree
+        )
         return GeodeticPosition(
-            coordinates=GeoCoordinates.from_degrees(
-                latitude=latitude, longitude=longitude
-            ),
+            coordinates=places,
             ellipsoidal_height=self.vertical.to_ellipsoidal(
-                latitude, longitude, values[:, 2]
+                places, values[:, 2], geodetic_crs
             ),
         )
 
@@ -147,12 +142,10 @@ class SpatialReference:
         RuntimeError
             If no datum transformation of known accuracy joins the datums.
         """
-        self._check_height_datum(geodetic_crs)
+        self.vertical.check_ellipsoid(self.crs.geodetic_crs, geodetic_crs)
         coordinates = position.coordinates
         heights = self.vertical.from_ellipsoidal(
-            coordinates.latitude.degree,
-            coordinates.longitude.degree,
-            position.ellipsoidal_height,
+            coordinates, position.ellipsoidal_height, geodetic_crs
         )
         if self.is_projected:
             plane = PlaneProjection(self.crs, source=geodetic_crs).project(coordinates)
@@ -177,15 +170,3 @@ class SpatialReference:
         return DatumTransformation(self.crs.geodetic_crs, geodetic_crs).transform(
             places
         )
-
-    def _check_height_datum(self, geodetic_crs: GeodeticCrs) -> None:
-        """Refuse to carry ellipsoidal heights to a different ellipsoid."""
-        if self.vertical.height_reference.is_geoid_required:
-            return
-        ellipsoids = {self.crs.geodetic_crs.ellipsoid, geodetic_crs.ellipsoid}
-        if len(ellipsoids - _GEOCENTRIC_ELLIPSOIDS) > 0 and len(ellipsoids) > 1:
-            raise ValueError(
-                "ellipsoidal heights cannot be carried from "
-                + f"{self.crs.geodetic_crs.name} to {geodetic_crs.name}, "
-                + "whose ellipsoids differ"
-            )

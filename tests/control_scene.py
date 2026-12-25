@@ -100,7 +100,9 @@ class ControlScene:
         )
         reference = SpatialReference(
             JapanPlaneRectangularZone(9),
-            VerticalReference.orthometric(ConstantGeoidUndulation(36.7)),
+            VerticalReference.orthometric(
+                ConstantGeoidUndulation(36.7, GeodeticCrs.JGD2011)
+            ),
         )
         coordinates = reference.from_geodetic(frame.from_local(surveyed))
         control = ControlPoints(
