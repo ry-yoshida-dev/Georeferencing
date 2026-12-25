@@ -223,3 +223,27 @@ def test_control_points_validate_their_inputs() -> None:
             np.zeros(1, dtype=np.intp),
             np.full((1, 2), np.nan),
         )
+
+
+def test_narrow_triangulation_angles_invalidate_points() -> None:
+    scene = ControlScene.generate()
+    wide = ControlPointTriangulator(minimum_triangulation_angle=0.0).triangulate(
+        scene.model_cameras, scene.observations, 8
+    )
+    threshold = float(np.median(wide.triangulation_angles))
+    gated = ControlPointTriangulator(minimum_triangulation_angle=threshold).triangulate(
+        scene.model_cameras, scene.observations, 8
+    )
+    is_narrow = np.less(wide.triangulation_angles, threshold)
+    assert bool(is_narrow.any())
+    np.testing.assert_array_equal(gated.is_valid, wide.is_valid & ~is_narrow)
+    assert bool(np.all(np.isnan(gated.points[is_narrow])))
+    assert bool(
+        np.all(
+            np.isnan(
+                gated.reprojection_errors[is_narrow[scene.observations.point_indices]]
+            )
+        )
+    )
+    with pytest.raises(ValueError, match="minimum_triangulation_angle"):
+        _ = ControlPointTriangulator(minimum_triangulation_angle=-0.1)

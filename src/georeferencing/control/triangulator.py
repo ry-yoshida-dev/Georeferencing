@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -25,9 +26,26 @@ class ControlPointTriangulator:
     ray_triangulator : RayTriangulator, default RayTriangulator()
         Intersection of the rays of each point: method, refinement steps, and
         conditioning limit.
+    minimum_triangulation_angle : float, default 1° in radians
+        Smallest largest angle between two rays of a point; below it the depth along
+        the rays is too uncertain for control, and the point is invalid.
+
+    Raises
+    ------
+    ValueError
+        If ``minimum_triangulation_angle`` is not within [0, π).
     """
 
     ray_triangulator: RayTriangulator = field(default_factory=RayTriangulator)
+    minimum_triangulation_angle: float = math.radians(1.0)
+
+    def __post_init__(self) -> None:
+        """Validate the angle."""
+        if not 0.0 <= self.minimum_triangulation_angle < math.pi:
+            raise ValueError(
+                "minimum_triangulation_angle must be within [0, π), "
+                + f"got {self.minimum_triangulation_angle}"
+            )
 
     def triangulate[M: CameraModel, S: SingleRotation](
         self,
@@ -75,17 +93,23 @@ class ControlPointTriangulator:
             observations.point_indices[is_ray_valid],
             point_count,
         )
-        points = np.asarray(triangulated.points, dtype=np.float64)
+        angles = np.asarray(triangulated.triangulation_angles, dtype=np.float64)
+        is_valid = triangulated.is_valid & np.greater_equal(
+            angles, self.minimum_triangulation_angle
+        )
+        points = np.where(
+            is_valid[:, np.newaxis],
+            np.asarray(triangulated.points, dtype=np.float64),
+            np.nan,
+        )
         projected = observing.project(
             np.nan_to_num(points[observations.point_indices])[:, np.newaxis]
         )
         errors = np.linalg.norm(projected.pixels[:, 0] - observations.pixels, axis=1)
-        is_error_valid = (
-            projected.is_valid[:, 0] & triangulated.is_valid[observations.point_indices]
-        )
+        is_error_valid = projected.is_valid[:, 0] & is_valid[observations.point_indices]
         return TriangulatedControlPoints(
             points=points,
-            is_valid=triangulated.is_valid,
-            triangulation_angles=triangulated.triangulation_angles,
+            is_valid=is_valid,
+            triangulation_angles=angles,
             reprojection_errors=np.where(is_error_valid, errors, np.nan),
         )

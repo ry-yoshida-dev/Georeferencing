@@ -15,8 +15,8 @@ class TriangulatedControlPoints:
     points : Float64Array
         Points in the frame of the cameras, shape (N, 3), NaN where undetermined.
     is_valid : BoolArray
-        Whether each point is determined by at least two valid rays and lies in front
-        of them, shape (N,).
+        Whether each point is determined by at least two valid rays at a wide enough
+        angle and lies in front of them, shape (N,).
     triangulation_angles : Float64Array
         Largest angle in radians between two rays of each point, shape (N,).
     reprojection_errors : Float64Array
