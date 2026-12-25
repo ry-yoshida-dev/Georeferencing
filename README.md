@@ -2,7 +2,7 @@
 
 ## Overview
 
-Georeferencing places 3D reconstructions in the world. World coordinates on any geographic or projected CRS of [GeoCoordinate](https://github.com/ry-yoshida-dev/GeoCoordinate), such as the Japan Plane Rectangular zones or UTM, are converted to local east-north-up or north-east-down frames tangent to the ellipsoid, exactly and in batches. Heights are explicit: ellipsoidal, or orthometric with the geoid that relates them to the ellipsoid. Reconstructions are aligned to measured positions by a similarity transform, in closed form (Umeyama or Horn) or by maximum likelihood under the full covariance of every measurement, with free, vertical-axis, or fixed rotation and free or fixed scale. Wrong measurements are rejected first by sample consensus (MAGSAC++ by default) on [SampleConsensus](https://github.com/ry-yoshida-dev/SampleConsensus).
+Georeferencing places 3D reconstructions in the world. World coordinates on any geographic or projected CRS of [GeoCoordinate](https://github.com/ry-yoshida-dev/GeoCoordinate), such as the Japan Plane Rectangular zones or UTM, are converted to local east-north-up or north-east-down frames tangent to the ellipsoid, exactly and in batches. Heights are explicit: ellipsoidal, or orthometric with the geoid that relates them to the ellipsoid. Reconstructions are aligned to measured positions by a similarity transform, in closed form (Umeyama or Horn) or by maximum likelihood under the full covariance of every measurement, with free, vertical-axis, or fixed rotation and free or fixed scale. Wrong measurements are rejected first by sample consensus (MAGSAC++ by default) on [SampleConsensus](https://github.com/ry-yoshida-dev/SampleConsensus). Camera position priors are read from Exif GPS tags through [ImageExifExtractor](https://github.com/ry-yoshida-dev/ImageExifExtractor), with an accuracy per image from its reported error or dilution of precision.
 
 ## Installation
 
@@ -67,4 +67,28 @@ result.similarity.scale  # 2.0
 cameras_in_world = result.similarity.transform_camera(
     cameras
 )  # CameraParameter cameras
+```
+
+Camera positions from Exif GPS as priors in a tangent frame:
+
+```python
+from image_exif_extractor import ExifExtractor
+
+from georeferencing import ExifPositionReader, GridGeoidUndulation
+
+geoid = VerticalReference.orthometric(
+    GridGeoidUndulation(egm2008)
+)  # Exif altitudes are above sea level
+priors = ExifPositionReader(geoid).read(
+    [ExifExtractor().extract(path) for path in paths]
+)
+frame = priors.tangent_frame()
+local = priors.to_local(
+    frame
+)  # positions and information matrices of priors.image_indices
+alignment = SimilarityAligner(robust=RobustAlignmentParameters()).align(
+    PointCorrespondences.from_local_positions(
+        model_centers[priors.image_indices], local
+    )
+)
 ```

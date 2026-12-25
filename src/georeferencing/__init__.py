@@ -29,6 +29,13 @@ from .frames import (
     TangentAxes,
     TangentFrame,
 )
+from .priors import (
+    ExifPositionReader,
+    GpsMeasureMode,
+    GpsUncertainty,
+    PositioningErrorConvention,
+    PositionPriors,
+)
 from .reference import (
     ConstantGeoidUndulation,
     GeoidUndulation,
@@ -49,7 +56,10 @@ __all__ = [
     "CorrespondenceRows",
     "EastNorthUpBasis",
     "EuclideanResidualCalculator",
+    "ExifPositionReader",
     "GeoidUndulation",
+    "GpsMeasureMode",
+    "GpsUncertainty",
     "GridGeoidUndulation",
     "HeightReference",
     "LocalPositions",
@@ -57,6 +67,8 @@ __all__ = [
     "MahalanobisSimilaritySolver",
     "OriginPlacement",
     "PointCorrespondences",
+    "PositionPriors",
+    "PositioningErrorConvention",
     "RobustAlignmentParameters",
     "RotationConstraint",
     "ScaleConstraint",
