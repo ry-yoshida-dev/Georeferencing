@@ -160,3 +160,22 @@ def test_invalid_spatial_references_and_coordinates_raise() -> None:
         _ = reference.to_geodetic(np.zeros((2, 2)))
     with pytest.raises(ValueError, match="finite"):
         _ = reference.to_geodetic(np.array([[0.0, 0.0, np.inf]]))
+
+
+def test_ellipsoidal_heights_stay_on_their_ellipsoid() -> None:
+    tokyo = SpatialReference(GeodeticCrs.TOKYO, VerticalReference.ellipsoidal())
+    coordinates = np.array([[35.0, 139.0, 10.0]])
+    with pytest.raises(ValueError, match="ellipsoids differ"):
+        _ = tokyo.to_geodetic(coordinates)
+    on_bessel = tokyo.to_geodetic(coordinates, GeodeticCrs.TOKYO)
+    np.testing.assert_allclose(on_bessel.ellipsoidal_height, [10.0])
+    with pytest.raises(ValueError, match="ellipsoids differ"):
+        _ = tokyo.from_geodetic(on_bessel)
+    jgd = SpatialReference(GeodeticCrs.JGD2011, VerticalReference.ellipsoidal())
+    np.testing.assert_allclose(jgd.to_geodetic(coordinates).ellipsoidal_height, [10.0])
+    orthometric = SpatialReference(
+        GeodeticCrs.TOKYO, VerticalReference.orthometric(ConstantGeoidUndulation(30.0))
+    )
+    np.testing.assert_allclose(
+        orthometric.to_geodetic(coordinates).ellipsoidal_height, [40.0]
+    )
