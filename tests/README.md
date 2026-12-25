@@ -18,3 +18,4 @@ Pytest suite for the `georeferencing` package. Conversions are checked against P
 | [test_priors.py](test_priors.py) | Error conventions, accuracy sources including RTK records, Exif GPS reading with missing altitudes, null positions, and map datums, a geoid on another ellipsoid, and a reconstruction georeferenced by GPS priors with missing heights |
 | [test_control.py](test_control.py) | Georeferencing by control points: exact recovery, check point accuracy under noise, a mismarked point, triangulation and its angle gate, errors in each point's axes, unsurveyed heights, points surveyed horizontally or in height only, and statistics |
 | [test_camera_priors.py](test_camera_priors.py) | Georeferencing by camera positions: the antenna lever arm, rejected fixes, and a joint fit with control points |
+| [test_cameras.py](test_cameras.py) | Camera attitudes in both angle conventions, grid north against map coordinates of the meridian, and positions in world coordinates |

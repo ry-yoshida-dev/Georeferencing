@@ -157,6 +157,37 @@ class SpatialReference:
         longitude = np.asarray(places.longitude.degree, dtype=np.float64)
         return np.column_stack([latitude, longitude, heights])
 
+    def meridian_convergence(
+        self, coordinates: GeoCoordinates, geodetic_crs: GeodeticCrs = GeodeticCrs.WGS84
+    ) -> Float64Array:
+        """
+        Return the angle from true north to the grid north of the CRS at places.
+
+        Parameters
+        ----------
+        coordinates : GeoCoordinates
+            Latitudes and longitudes on ``geodetic_crs``.
+        geodetic_crs : GeodeticCrs, default GeodeticCrs.WGS84
+            Datum of ``coordinates``.
+
+        Returns
+        -------
+        Float64Array
+            Degrees, positive where grid north lies clockwise of true north, shape
+            (N,); zero on a geographic CRS, whose north is true north.
+
+        Raises
+        ------
+        RuntimeError
+            If no datum transformation of known accuracy joins the datums.
+        """
+        if not self.is_projected:
+            return np.zeros(len(coordinates))
+        convergence = PlaneProjection(
+            self.crs, source=geodetic_crs
+        ).meridian_convergence(coordinates)
+        return np.asarray(convergence.degree, dtype=np.float64)
+
     def _places(
         self, horizontal: Float64Array, geodetic_crs: GeodeticCrs
     ) -> GeoCoordinates:

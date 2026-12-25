@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import numpy as np
 import numpy.typing as npt
 from array_type import Float64Array
+from camera_parameter import BatchCameraParameter, CameraModel
 from geo_coordinate import (
     EarthCenteredCoordinates,
     GeodeticCrs,
@@ -11,7 +13,9 @@ from geo_coordinate import (
     LocalTangentPlane,
 )
 from multi_view_geometry import Similarity, WorldTransformable
+from rotation import SingleRotation
 
+from .cameras import MapCameraPoses, MapNorth
 from .reference import SpatialReference
 
 
@@ -219,3 +223,64 @@ class Georeference:
             The same cameras posed in local coordinates.
         """
         return self.similarity.transform_camera(camera)
+
+    def camera_poses[M: CameraModel, S: SingleRotation](
+        self,
+        cameras: BatchCameraParameter[M, S],
+        spatial_reference: SpatialReference,
+        north: MapNorth = MapNorth.GRID,
+    ) -> MapCameraPoses:
+        """
+        Export the positions and attitudes of cameras of the reconstruction in a CRS.
+
+        Parameters
+        ----------
+        cameras : BatchCameraParameter
+            Right-handed cameras posed in model coordinates, with axes x right,
+            y down, and z forward.
+        spatial_reference : SpatialReference
+            CRS and height reference of the positions; its grid north is the north
+            of the attitudes when ``north`` is `MapNorth.GRID`.
+        north : MapNorth, default MapNorth.GRID
+            North of the horizontal axes of the attitudes.
+
+        Returns
+        -------
+        MapCameraPoses
+            Camera centres in world coordinates and their rotations to east, north,
+            and up at each centre.
+
+        Raises
+        ------
+        ValueError
+            If the cameras are left-handed or a place lies outside the geoid.
+        """
+        if not cameras.extrinsic.is_right_handed:
+            raise ValueError("cameras must be right-handed, as the local frame is")
+        posed = self.transform_camera(cameras).extrinsic
+        position = self.frame.from_local(
+            np.asarray(posed.camera_center, dtype=np.float64)
+        )
+        to_local = self.frame.east_north_up_rotations(position.coordinates)
+        rotations = np.swapaxes(to_local, 1, 2) @ np.asarray(
+            posed.camera_to_world_rotation_matrix, dtype=np.float64
+        )
+        if north is MapNorth.GRID:
+            convergence = spatial_reference.meridian_convergence(
+                position.coordinates, self.geodetic_crs
+            )
+            # Grid axes turn clockwise from true ones, so vectors turn back about up.
+            angle = np.radians(convergence)
+            cosine, sine = np.cos(angle), np.sin(angle)
+            grid = np.zeros((len(angle), 3, 3))
+            grid[:, 0, 0] = grid[:, 1, 1] = cosine
+            grid[:, 0, 1] = -sine
+            grid[:, 1, 0] = sine
+            grid[:, 2, 2] = 1.0
+            rotations = grid @ rotations
+        return MapCameraPoses(
+            positions=spatial_reference.from_geodetic(position, self.geodetic_crs),
+            rotations=rotations,
+            spatial_reference=spatial_reference,
+            north=north,
+        )

@@ -10,6 +10,7 @@ Georeferencing places 3D reconstructions in the world. It converts world coordin
 | `RotationConstraint` / `ScaleConstraint` (MultiViewGeometry) | `FREE`, `VERTICAL_AXIS`, `FIXED` / `FREE`, `FIXED` |
 | `ConsensusEvaluator` (SampleConsensus) | `MAGSAC_PLUS_PLUS`, `MSAC`, `RANSAC`, `LMEDS` |
 | `HeightReference` | `ELLIPSOIDAL`, `ORTHOMETRIC` (with a geoid) |
+| `CameraAngleConvention` / `MapNorth` | `OMEGA_PHI_KAPPA`, `YAW_PITCH_ROLL` / `GRID`, `TRUE` |
 | `PositioningErrorConvention` | `RADIUS_68`, `ONE_SIGMA`, `DISTANCE_ROOT_MEAN_SQUARE`, `CIRCULAR_ERROR_PROBABLE`, `RADIUS_95` |
 | `RtkAcceptance` | `FIXED`, `ANY_STATUS` |
 
@@ -91,4 +92,4 @@ result.report.check.statistics  # RMSE east, north, up, horizontal, and total
 result.georeference.to_world(model, reference)  # back to `surveyed`
 ```
 
-With image observations instead of model points, `georeference_observations` triangulates the points first. `ExifPositionReader` turns Exif GPS tags into `PositionPriors`; paired with the cameras of a reconstruction and the `AntennaLeverArm` of the rig as `CameraPriors`, they georeference it with `PositionPriorGeoreferencer`, which reports the error of every camera, or join the control points in `ControlPointGeoreferencer`, whose report then lists the cameras beside the control and check points.
+With image observations instead of model points, `georeference_observations` triangulates the points first. `ExifPositionReader` turns Exif GPS tags into `PositionPriors`; paired with the cameras of a reconstruction and the `AntennaLeverArm` of the rig as `CameraPriors`, they georeference it with `PositionPriorGeoreferencer`, which reports the error of every camera, or join the control points in `ControlPointGeoreferencer`, whose report then lists the cameras beside the control and check points. `Georeference.camera_poses` exports the cameras to any `SpatialReference`: their centres in world coordinates and their attitudes as omega, phi, and kappa or yaw, pitch, and roll, from grid north with the meridian convergence applied, or from true north.
