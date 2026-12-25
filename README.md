@@ -2,7 +2,7 @@
 
 ## Overview
 
-Georeferencing places 3D reconstructions in the world. World coordinates on any geographic or projected CRS of [GeoCoordinate](https://github.com/ry-yoshida-dev/GeoCoordinate), such as the Japan Plane Rectangular zones or UTM, are converted to local east-north-up or north-east-down frames tangent to the ellipsoid, exactly and in batches. Heights are explicit: ellipsoidal, or orthometric with the geoid that relates them to the ellipsoid. Reconstructions are aligned to measured positions by a similarity transform, in closed form (Umeyama or Horn) or by maximum likelihood under the full covariance of every measurement, with free, vertical-axis, or fixed rotation and free or fixed scale.
+Georeferencing places 3D reconstructions in the world. World coordinates on any geographic or projected CRS of [GeoCoordinate](https://github.com/ry-yoshida-dev/GeoCoordinate), such as the Japan Plane Rectangular zones or UTM, are converted to local east-north-up or north-east-down frames tangent to the ellipsoid, exactly and in batches. Heights are explicit: ellipsoidal, or orthometric with the geoid that relates them to the ellipsoid. Reconstructions are aligned to measured positions by a similarity transform, in closed form (Umeyama or Horn) or by maximum likelihood under the full covariance of every measurement, with free, vertical-axis, or fixed rotation and free or fixed scale. Wrong measurements are rejected first by sample consensus (MAGSAC++ by default) on [SampleConsensus](https://github.com/ry-yoshida-dev/SampleConsensus).
 
 ## Installation
 
@@ -51,12 +51,16 @@ reference.from_geodetic(position, GeodeticCrs.WGS84)  # [[-6000., -35000., 12.]]
 Align a reconstruction to measured positions whose heights are less accurate:
 
 ```python
-from georeferencing import PointCorrespondences, SimilarityAligner
+from georeferencing import (
+    PointCorrespondences,
+    RobustAlignmentParameters,
+    SimilarityAligner,
+)
 
 model_points = np.random.default_rng(0).normal(size=(10, 3))
 measured = 2.0 * model_points + [100.0, 200.0, 30.0]
 deviations = np.tile([0.02, 0.02, 0.05], (10, 1))  # east, north, up in meters
-result = SimilarityAligner().align(
+result = SimilarityAligner(robust=RobustAlignmentParameters()).align(
     PointCorrespondences.with_standard_deviations(model_points, measured, deviations)
 )
 result.similarity.scale  # 2.0

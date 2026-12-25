@@ -1,5 +1,15 @@
 from .alignment_constraints import AlignmentConstraints
 from .alignment_result import AlignmentResult
+from .consensus import (
+    ConsensusEvaluator,
+    ConsensusResidual,
+    ConsensusSampling,
+    CorrespondenceRows,
+    EuclideanResidualCalculator,
+    MahalanobisResidualCalculator,
+    RobustAlignmentParameters,
+    SimilarityConsensusSolver,
+)
 from .point_correspondences import PointCorrespondences
 from .rotation_constraint import RotationConstraint
 from .scale_constraint import ScaleConstraint
@@ -16,14 +26,22 @@ __all__ = [
     "AlignmentConstraints",
     "AlignmentResult",
     "ClosedFormSimilaritySolver",
+    "ConsensusEvaluator",
+    "ConsensusResidual",
+    "ConsensusSampling",
+    "CorrespondenceRows",
+    "EuclideanResidualCalculator",
+    "MahalanobisResidualCalculator",
     "MahalanobisSimilaritySolver",
     "PointCorrespondences",
+    "RobustAlignmentParameters",
     "RotationConstraint",
     "ScaleConstraint",
     "ScaleEstimator",
     "Similarities",
     "Similarity",
     "SimilarityAligner",
+    "SimilarityConsensusSolver",
     "SimilarityMethod",
     "SimilaritySolver",
     "WorldTransformable",

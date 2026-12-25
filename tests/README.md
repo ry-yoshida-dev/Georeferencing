@@ -15,3 +15,4 @@ Pytest suite for the `georeferencing` package. Conversions are checked against P
 | [test_reference.py](test_reference.py) | Height references, constant and grid geoids, and projected and geographic coordinates against PROJ |
 | [test_similarity.py](test_similarity.py) | Similarity transforms, batches, and cameras moved with the world |
 | [test_alignment.py](test_alignment.py) | Exactness, optimality, constraints, degenerate pairs, and anisotropic information of the estimators |
+| [test_consensus.py](test_consensus.py) | Robust alignment against gross errors with every evaluator, residual, sampling, and constraint, screening, and determinism |

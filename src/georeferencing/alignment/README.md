@@ -18,6 +18,7 @@ Similarity transforms between point sets, such as a reconstruction and measured 
 | [similarity_solver.py](similarity_solver.py) | `SimilaritySolver`: interface of estimators from all pairs |
 | [similarity_solvers/](similarity_solvers/README.md) | Closed-form and Mahalanobis estimators |
 | [similarity_method.py](similarity_method.py) | `SimilarityMethod`: choice of estimator |
-| [similarity_aligner.py](similarity_aligner.py) | `SimilarityAligner`: fits a transform and measures the error of every pair |
+| [similarity_aligner.py](similarity_aligner.py) | `SimilarityAligner`: fits a transform, robustly if asked, and measures the error of every pair |
 | [world_transformable.py](world_transformable.py) | `WorldTransformable`: cameras and poses that follow a transform of the world |
+| [consensus/](consensus/README.md) | Robust alignment by sample consensus |
 | [alignment_result.py](alignment_result.py) | `AlignmentResult`: the transform, inliers, and errors |

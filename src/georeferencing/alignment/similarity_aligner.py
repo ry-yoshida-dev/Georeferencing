@@ -7,6 +7,7 @@ from array_type import BoolArray
 
 from .alignment_constraints import AlignmentConstraints
 from .alignment_result import AlignmentResult
+from .consensus.robust_alignment_parameters import RobustAlignmentParameters
 from .point_correspondences import PointCorrespondences
 from .similarity import Similarity
 from .similarity_solver import SimilaritySolver
@@ -24,14 +25,18 @@ class SimilarityAligner:
         Estimator of the transform; see `SimilarityMethod` for the choices.
     constraints : AlignmentConstraints, default AlignmentConstraints()
         Which transforms are allowed.
+    robust : RobustAlignmentParameters | None, default None
+        Sample consensus run first to reject wrong pairs, after which ``solver``
+        refits the transform to the inliers; ``None`` trusts every pair.
     """
 
     solver: SimilaritySolver = field(default_factory=MahalanobisSimilaritySolver)
     constraints: AlignmentConstraints = field(default_factory=AlignmentConstraints)
+    robust: RobustAlignmentParameters | None = None
 
     def align(self, correspondences: PointCorrespondences) -> AlignmentResult:
         """
-        Fit the transform to every pair.
+        Fit the transform to the pairs, rejecting wrong ones first when robust.
 
         Parameters
         ----------
@@ -48,10 +53,14 @@ class SimilarityAligner:
         ValueError
             If the pairs do not determine a transform.
         """
-        similarity = self.solver.solve(correspondences, self.constraints)
-        return self.result(
-            similarity, correspondences, np.ones(correspondences.count, dtype=np.bool_)
+        if self.robust is None:
+            is_inlier = np.ones(correspondences.count, dtype=np.bool_)
+        else:
+            is_inlier = self.robust.run(correspondences, self.constraints).is_inlier
+        similarity = self.solver.solve(
+            correspondences.subset(is_inlier), self.constraints
         )
+        return self.result(similarity, correspondences, is_inlier)
 
     @staticmethod
     def result(
