@@ -25,9 +25,10 @@ class ExifPositionReader:
     ``gps_coordinate``; the accuracy from the RTK standard deviations DJI drones
     record in XMP, ``GPSHPositioningError``, ``GPSDOP``, and ``GPSMeasureMode`` (see
     `GpsUncertainty`). Images without a latitude and longitude, or by default with
-    the null position (0, 0), get no prior. An image without an altitude, or with a
-    2D fix, gets a placeholder height, the median of the others, with an infinite
-    vertical standard deviation, so it constrains the horizontal position only.
+    the null position (0, 0), get no prior. An image without an altitude, with a 2D
+    fix, or with a measure mode Exif does not define gets a placeholder height, the
+    median of the others, with an infinite vertical standard deviation, so it
+    constrains the horizontal position only.
 
     Parameters
     ----------
@@ -106,10 +107,8 @@ class ExifPositionReader:
             ):
                 continue
             self._check_map_datum(image, index)
-            mode_text = image.find_text(ExifIFD.GPS, GPS.GPSMeasureMode)
-            is_height_measured = coordinate.altitude is not None and (
-                mode_text is None
-                or GpsMeasureMode(mode_text.strip()).is_height_measured
+            is_height_measured = (
+                coordinate.altitude is not None and self._is_height_measured(image)
             )
             horizontal_sigma, vertical_sigma = self.uncertainty.standard_deviations(
                 image.find_number(ExifIFD.GPS, GPS.GPSHPositioningError),
@@ -146,6 +145,15 @@ class ExifPositionReader:
                 geodetic_crs=self.geodetic_crs,
             ),
         )
+
+    @staticmethod
+    def _is_height_measured(image: ExifMetadata) -> bool:
+        """Whether the fix measured its height, as far as its measure mode tells."""
+        text = image.find_text(ExifIFD.GPS, GPS.GPSMeasureMode)
+        if text is None:
+            return True
+        mode = GpsMeasureMode.from_text(text)
+        return mode is not None and mode.is_height_measured
 
     def _check_map_datum(self, image: ExifMetadata, index: int) -> None:
         """Refuse an image recorded on another known datum."""

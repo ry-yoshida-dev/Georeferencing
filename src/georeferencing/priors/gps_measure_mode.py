@@ -19,6 +19,24 @@ class GpsMeasureMode(Enum):
     TWO_DIMENSIONAL = "2"
     THREE_DIMENSIONAL = "3"
 
+    @classmethod
+    def from_text(cls, text: str) -> GpsMeasureMode | None:
+        """
+        Read the mode a tag records.
+
+        Parameters
+        ----------
+        text : str
+            The recorded value, surrounding whitespace allowed.
+
+        Returns
+        -------
+        GpsMeasureMode | None
+            The mode, or ``None`` for a value Exif does not define.
+        """
+        stripped = text.strip()
+        return next((mode for mode in cls if mode.value == stripped), None)
+
     @property
     def is_height_measured(self) -> bool:
         """

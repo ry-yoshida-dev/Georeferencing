@@ -115,11 +115,16 @@ def test_reader_without_any_position() -> None:
         _ = priors.tangent_frame()
 
 
-def test_reader_rejects_unknown_measure_mode() -> None:
-    with pytest.raises(ValueError):
-        _ = ExifPositionReader(GEOID).read(
-            [ExifImage(35.0, 139.0, 1.0, measure_mode="9").metadata()]
-        )
+def test_reader_drops_the_height_of_an_unknown_measure_mode() -> None:
+    priors = ExifPositionReader(GEOID).read(
+        [
+            ExifImage(35.0, 139.0, 1.0, measure_mode="9").metadata(),
+            ExifImage(35.0, 139.0, 1.0, measure_mode=" 3 ").metadata(),
+        ]
+    )
+    assert priors.count == 2
+    np.testing.assert_array_equal(priors.measurements.is_height_measured, [False, True])
+    assert GpsMeasureMode.from_text("9") is None
 
 
 def test_gps_priors_georeference_a_reconstruction() -> None:
