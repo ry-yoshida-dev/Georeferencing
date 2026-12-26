@@ -24,12 +24,12 @@ classifiers = [
 dependencies = [
     "numpy>=2.2",
     "pillow>=11.0",
-    "array-type @ git+https://github.com/ry-yoshida-dev/ArrayType.git",
-    "rotation @ git+https://github.com/ry-yoshida-dev/Rotation.git",
-    "camera-parameter @ git+https://github.com/ry-yoshida-dev/CameraParameter.git",
-    "multi-view-geometry @ git+https://github.com/ry-yoshida-dev/MultiViewGeometry.git",
-    "geo-coordinate @ git+https://github.com/ry-yoshida-dev/GeoCoordinate.git",
-    "image-exif-extractor @ git+https://github.com/ry-yoshida-dev/ImageExifExtractor.git",
+    "array-type>=0.1.0",
+    "rotation>=0.1.0",
+    "camera-parameter>=0.3.2",
+    "multi-view-geometry>=0.2.0",
+    "geo-coordinate>=0.0.1",
+    "image-exif-extractor>=0.0.2",
 ]
 
 [project.urls]
@@ -44,11 +44,25 @@ georeferencing = ["py.typed"]
 
 [tool.uv]
 exclude-newer = "7 days"
+exclude-newer-package = {array-sampling = false, array-type = false, camera-parameter = false, cartesian-axis-3d = false, dataclass-initializer = false, dictconfig-handler = false, geo-coordinate = false, handedness-rotation = false, image-exif-extractor = false, multi-view-geometry = false, rotation = false, sample-consensus = false, units = false}
+
+[[tool.uv.index]]
+name = "ry-yoshida-dev"
+url = "https://ry-yoshida-dev.github.io/python-index/simple/"
+
+[tool.uv.sources]
+array-type = {index = "ry-yoshida-dev"}
+camera-parameter = {index = "ry-yoshida-dev"}
+geo-coordinate = {index = "ry-yoshida-dev"}
+handedness-rotation = {index = "ry-yoshida-dev"}
+image-exif-extractor = {index = "ry-yoshida-dev"}
+multi-view-geometry = {index = "ry-yoshida-dev"}
+rotation = {index = "ry-yoshida-dev"}
 
 [dependency-groups]
 dev = [
     "basedpyright>=1.40.2",
-    "handedness-rotation @ git+https://github.com/ry-yoshida-dev/HandednessRotation.git@v0.1.0",
+    "handedness-rotation>=0.1.1",
     "mypy>=2.4.1",
     "pyproj>=3.6",
     "pytest>=8.0",
