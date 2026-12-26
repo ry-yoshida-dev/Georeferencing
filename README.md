@@ -8,7 +8,7 @@ Georeferencing places 3D reconstructions in the world. It converts world coordin
 |---|---|
 | `SimilarityMethod` (MultiViewGeometry) | `MAHALANOBIS` (maximum likelihood under each measurement's covariance), `CLOSED_FORM` (Umeyama or Horn) |
 | `RotationConstraint` / `ScaleConstraint` (MultiViewGeometry) | `FREE`, `VERTICAL_AXIS`, `FIXED` / `FREE`, `FIXED` |
-| `ConsensusEvaluator` (SampleConsensus) | `MAGSAC_PLUS_PLUS`, `MSAC`, `RANSAC`, `LMEDS` |
+| `EvaluatorMethod` (SampleConsensus) | `MAGSAC_PLUS_PLUS`, `MSAC`, `RANSAC`, `LMEDS` |
 | `HeightReference` | `ELLIPSOIDAL`, `ORTHOMETRIC` (with a geoid) |
 | `CameraAngleConvention` / `MapNorth` | `OMEGA_PHI_KAPPA`, `YAW_PITCH_ROLL` / `GRID`, `TRUE` |
 | `PositioningErrorConvention` | `RADIUS_68`, `ONE_SIGMA`, `DISTANCE_ROOT_MEAN_SQUARE`, `CIRCULAR_ERROR_PROBABLE`, `RADIUS_95` |
