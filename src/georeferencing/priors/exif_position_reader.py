@@ -12,7 +12,7 @@ from PIL.ExifTags import GPS
 from ..frames import GeodeticMeasurements
 from ..reference import VerticalReference
 from .gps_measure_mode import GpsMeasureMode
-from .gps_uncertainty import GpsUncertainty
+from .gps_uncertainty_estimator import GpsUncertaintyEstimator
 from .positions import PositionPriors
 
 
@@ -24,7 +24,7 @@ class ExifPositionReader:
     Latitude, longitude, and altitude come from ImageExifExtractor's
     ``gps_coordinate``; the accuracy from the RTK standard deviations DJI drones
     record in XMP, ``GPSHPositioningError``, ``GPSDOP``, and ``GPSMeasureMode`` (see
-    `GpsUncertainty`). Images without a latitude and longitude, or by default with
+    `GpsUncertaintyEstimator`). Images without a latitude and longitude, or by default with
     the null position (0, 0), get no prior. An image without an altitude, with a 2D
     fix, or with a measure mode Exif does not define gets a placeholder height, the
     median of the others, with an infinite vertical standard deviation, so it
@@ -42,7 +42,7 @@ class ExifPositionReader:
         offers, while older consumer models write a barometric or EGM96 altitude.
         There is no default, because a wrong guess shifts every height by the geoid
         height, tens of meters.
-    uncertainty : GpsUncertainty, default GpsUncertainty()
+    uncertainty_estimator : GpsUncertaintyEstimator, default GpsUncertaintyEstimator()
         How the accuracy of each fix is derived.
     geodetic_crs : GeodeticCrs, default GeodeticCrs.WGS84
         Datum of the recorded coordinates: WGS 84 for GNSS alone, the datum of the
@@ -63,7 +63,9 @@ class ExifPositionReader:
     """
 
     altitude: VerticalReference
-    uncertainty: GpsUncertainty = field(default_factory=GpsUncertainty)
+    uncertainty_estimator: GpsUncertaintyEstimator = field(
+        default_factory=GpsUncertaintyEstimator
+    )
     geodetic_crs: GeodeticCrs = GeodeticCrs.WGS84
     is_null_island_dropped: bool = True
     is_map_datum_checked: bool = True
@@ -110,11 +112,13 @@ class ExifPositionReader:
             is_height_measured = (
                 coordinate.altitude is not None and self._is_height_measured(image)
             )
-            horizontal_sigma, vertical_sigma = self.uncertainty.standard_deviations(
-                image.find_number(ExifIFD.GPS, GPS.GPSHPositioningError),
-                image.find_number(ExifIFD.GPS, GPS.GPSDOP),
-                image.rtk_accuracy,
-                is_height_measured,
+            horizontal_sigma, vertical_sigma = (
+                self.uncertainty_estimator.standard_deviations(
+                    image.find_number(ExifIFD.GPS, GPS.GPSHPositioningError),
+                    image.find_number(ExifIFD.GPS, GPS.GPSDOP),
+                    image.rtk_accuracy,
+                    is_height_measured,
+                )
             )
             indices.append(index)
             latitudes.append(coordinate.latitude.degree.astype(np.float64))

@@ -25,9 +25,9 @@ dependencies = [
     "numpy>=2.2",
     "pillow>=11.0",
     "array-type>=0.1.0",
-    "rotation>=0.1.0",
-    "camera-parameter>=0.3.2",
-    "multi-view-geometry>=0.2.0",
+    "rotation>=0.4.0",
+    "camera-parameter>=0.4.0",
+    "multi-view-geometry>=0.3.0",
     "geo-coordinate>=0.0.1",
     "image-exif-extractor>=0.0.2",
 ]

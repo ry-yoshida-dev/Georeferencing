@@ -11,9 +11,9 @@ from .rtk_acceptance import RtkAcceptance
 
 
 @dataclass(frozen=True)
-class GpsUncertainty:
+class GpsUncertaintyEstimator:
     """
-    How the accuracy of a GPS fix is derived from what its image records.
+    Estimate the accuracy of a GPS fix from what its image records.
 
     The standard deviations come from the first source available. The RTK
     accuracy DJI drones record in XMP gives the north, east, and height standard

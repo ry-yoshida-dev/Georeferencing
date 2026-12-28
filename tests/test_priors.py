@@ -16,7 +16,7 @@ from georeferencing import (
     ExifPositionReader,
     GeodeticMeasurements,
     GpsMeasureMode,
-    GpsUncertainty,
+    GpsUncertaintyEstimator,
     PositioningErrorConvention,
     PositionPriors,
     RtkAcceptance,
@@ -55,19 +55,17 @@ def test_conventions_convert_radii_to_standard_deviations() -> None:
 
 
 def test_uncertainty_prefers_reported_error_then_dilution() -> None:
-    uncertainty = GpsUncertainty()
-    assert uncertainty.horizontal_sigma(3.0, 2.0) == pytest.approx(
+    estimator = GpsUncertaintyEstimator()
+    assert estimator.horizontal_sigma(3.0, 2.0) == pytest.approx(
         3.0 / 1.50959, abs=1e-4
     )
-    assert uncertainty.horizontal_sigma(None, 2.0) == pytest.approx(
-        10.0 / math.sqrt(2.0)
-    )
-    assert uncertainty.horizontal_sigma(0.0, None) == 5.0
-    assert uncertainty.vertical_sigma(2.0, True) == 3.0
-    assert uncertainty.vertical_sigma(2.0, False) == math.inf
+    assert estimator.horizontal_sigma(None, 2.0) == pytest.approx(10.0 / math.sqrt(2.0))
+    assert estimator.horizontal_sigma(0.0, None) == 5.0
+    assert estimator.vertical_sigma(2.0, True) == 3.0
+    assert estimator.vertical_sigma(2.0, False) == math.inf
     assert GpsMeasureMode.THREE_DIMENSIONAL.is_height_measured
     with pytest.raises(ValueError, match="range_error"):
-        _ = GpsUncertainty(range_error=0.0)
+        _ = GpsUncertaintyEstimator(range_error=0.0)
 
 
 def test_reader_converts_tags_to_priors() -> None:
@@ -242,13 +240,13 @@ def test_rtk_records_give_the_accuracy_of_fixed_solutions() -> None:
         measurements.vertical_sigma, [0.05, 1.5 * reported, 0.01]
     )
     trusting = ExifPositionReader(
-        GEOID, GpsUncertainty(rtk_acceptance=RtkAcceptance.ANY_STATUS)
+        GEOID, GpsUncertaintyEstimator(rtk_acceptance=RtkAcceptance.ANY_STATUS)
     ).read(metadata)
     np.testing.assert_allclose(
         trusting.measurements.horizontal_sigma[1:2], [math.sqrt(0.00125)]
     )
     with pytest.raises(ValueError, match="rtk_sigma_floor"):
-        _ = GpsUncertainty(rtk_sigma_floor=0.0)
+        _ = GpsUncertaintyEstimator(rtk_sigma_floor=0.0)
 
 
 def test_reader_checks_the_recorded_map_datum() -> None:
