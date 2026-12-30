@@ -3,7 +3,17 @@ import math
 import numpy as np
 import pytest
 from array_type import Float64Array
+from camera_parameter import (
+    BatchCameraParameter,
+    CoordinateHandedness,
+    EquirectangularCameraModel,
+    PixelOrigin,
+    SingleCameraParameter,
+    SingleExtrinsic,
+    SingleIntrinsic,
+)
 from geo_coordinate import GeoCoordinate, GeodeticCrs, LocalTangentPlane
+from handedness_rotation import SingleHandedRotation
 from multi_view_geometry import (
     AlignmentConstraints,
     RayTriangulator,
@@ -15,6 +25,7 @@ from multi_view_geometry import (
     SimilarityMethod,
     TriangulationMethod,
 )
+from rotation import RotationMatrices, RotationMatrix
 
 from georeferencing import (
     ControlPointGeoreferencer,
@@ -135,6 +146,42 @@ def test_triangulation_reports_undetermined_points_and_reprojection() -> None:
         assert np.all(np.isnan(triangulated.reprojection_errors[~is_good]))
     with pytest.raises(ValueError, match="below"):
         _ = ControlPointTriangulator().triangulate(scene.model_cameras, observations, 3)
+
+
+def test_reprojection_errors_are_taken_across_the_seam_of_a_panorama() -> None:
+    intrinsic = SingleIntrinsic(
+        camera_model=EquirectangularCameraModel.from_image_size(
+            width=2000, height=1000
+        ),
+        image_size=np.array([2000, 1000]),
+        pixel_origin=PixelOrigin.CORNER,
+    )
+    cameras = BatchCameraParameter.from_cameras(
+        [
+            SingleCameraParameter(
+                intrinsic=intrinsic,
+                extrinsic=SingleExtrinsic(
+                    rotation=SingleHandedRotation(
+                        rotation=RotationMatrix(value=np.eye(3)),
+                        coordinate_handedness=CoordinateHandedness.RIGHT,
+                    ),
+                    translation=np.array([0.0, height, 0.0]),
+                ),
+            )
+            for height in (0.0, 2.0)
+        ],
+        RotationMatrices,
+    )
+    # The point lies behind both cameras, marked on either side of the seam.
+    projected = cameras.project(np.array([[0.0, 0.5, -5.0]])).pixels[:, 0]
+    pixels = np.column_stack([[1999.7, 0.3], projected[:, 1]])
+    triangulated = ControlPointTriangulator().triangulate(
+        cameras,
+        ControlPointObservations(np.array([0, 1]), np.array([0, 0]), pixels),
+        1,
+    )
+    # The point may lie anywhere between the marks.
+    assert np.sum(triangulated.reprojection_errors) == pytest.approx(0.6, abs=1e-6)
 
 
 def test_errors_are_in_the_axes_of_each_point() -> None:

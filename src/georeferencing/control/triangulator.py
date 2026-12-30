@@ -4,7 +4,11 @@ import math
 from dataclasses import dataclass, field
 
 import numpy as np
-from camera_parameter import BatchCameraParameter, CameraModel
+from camera_parameter import (
+    BatchCameraParameter,
+    CameraModel,
+    EquirectangularCameraModel,
+)
 from multi_view_geometry import RayTriangulator, ViewRays
 from rotation import SingleRotation
 
@@ -105,7 +109,13 @@ class ControlPointTriangulator:
         projected = observing.project(
             np.nan_to_num(points[observations.point_indices])[:, np.newaxis]
         )
-        errors = np.linalg.norm(projected.pixels[:, 0] - observations.pixels, axis=1)
+        differences = projected.pixels[:, 0] - observations.pixels
+        model = observing.intrinsic.camera_model
+        if isinstance(model, EquirectangularCameraModel):
+            # A panorama continues at its opposite side, a turn away.
+            turns = 2.0 * np.pi * np.asarray(model.fx, dtype=np.float64)
+            differences[:, 0] -= turns * np.round(differences[:, 0] / turns)
+        errors = np.linalg.norm(differences, axis=1)
         is_error_valid = projected.is_valid[:, 0] & is_valid[observations.point_indices]
         valid_indices = observations.point_indices[is_error_valid]
         counts = np.bincount(valid_indices, minlength=point_count)
