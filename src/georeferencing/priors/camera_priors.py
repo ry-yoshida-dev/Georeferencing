@@ -84,7 +84,8 @@ class CameraPriors[M: CameraModel, S: SingleRotation]:
         Without a lever arm one fit suffices; with one, the first fit uses the camera
         centres, the second the antennas placed by its scale, and each further fit
         the antennas placed by the scale at which the secant through the last two
-        reproduces itself, until the scale settles. Placing them by the latest scale
+        reproduces itself, or by the last scale if the last two fits keep different
+        pairs, until the scale settles. Placing them by the latest scale
         alone would settle slowly, or not at all, for cameras around a point with an
         offset of a third of their distance to it or more.
 
@@ -122,14 +123,16 @@ class CameraPriors[M: CameraModel, S: SingleRotation]:
         for _ in range(self.lever_arm.iterations):
             scale = 1.0 / inverse
             antennas = self.lever_arm.antenna_points(extrinsic, scale)
+            is_inlier = result.is_inlier
             result = aligner.align(self._pairs(local.paired_with(antennas), fixed))
             if abs(result.similarity.scale - scale) <= self.lever_arm.tolerance * scale:
                 break
             fitted = 1.0 / result.similarity.scale
             change = fitted - inverse
+            # Fits to different inliers do not lie on one secant.
             settled = (
                 inverse - change * (inverse - last) / (change - last_change)
-                if change != last_change
+                if change != last_change and np.array_equal(is_inlier, result.is_inlier)
                 else fitted
             )
             last, last_change = inverse, change

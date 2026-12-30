@@ -43,6 +43,36 @@ def measured_antennas(scene: ControlScene, offset: Float64Array) -> PositionPrio
     return PositionPriors(np.arange(count), measurements)
 
 
+def posed(
+    scene: ControlScene, rotations: Float64Array, centers: Float64Array
+) -> ControlScene:
+    """Return the scene with other cameras, given in local coordinates."""
+    intrinsic = scene.model_cameras[0].intrinsic
+    local_cameras = BatchCameraParameter.from_cameras(
+        [
+            SingleCameraParameter(
+                intrinsic=intrinsic,
+                extrinsic=SingleExtrinsic(
+                    rotation=SingleHandedRotation(
+                        rotation=RotationMatrix(value=rotation.reshape(3, 3)),
+                        coordinate_handedness=CoordinateHandedness.RIGHT,
+                    ),
+                    translation=-(rotation @ center.reshape(3)).reshape(3),
+                ),
+            )
+            for rotation, center in zip(
+                np.split(rotations, len(rotations)),
+                np.split(centers, len(centers)),
+                strict=True,
+            )
+        ],
+        RotationMatrices,
+    )
+    return replace(
+        scene, model_cameras=scene.truth.inverse.transform_camera(local_cameras)
+    )
+
+
 def test_lever_arm_places_the_antenna_beside_the_camera() -> None:
     scene = ControlScene.generate()
     priors = measured_antennas(scene, OFFSET)
@@ -88,29 +118,8 @@ def test_antennas_far_ahead_of_cameras_around_a_point_settle(share: float) -> No
         axis=1,
     )
     centers = np.column_stack([radius * cosines, radius * sines, 1.0 + cosines**2])
-    intrinsic = scene.model_cameras[0].intrinsic
-    local_cameras = BatchCameraParameter.from_cameras(
-        [
-            SingleCameraParameter(
-                intrinsic=intrinsic,
-                extrinsic=SingleExtrinsic(
-                    rotation=SingleHandedRotation(
-                        rotation=RotationMatrix(value=rotation.reshape(3, 3)),
-                        coordinate_handedness=CoordinateHandedness.RIGHT,
-                    ),
-                    translation=-(rotation @ center.reshape(3)).reshape(3),
-                ),
-            )
-            for rotation, center in zip(
-                np.split(rotations, 12), np.split(centers, 12), strict=True
-            )
-        ],
-        RotationMatrices,
-    )
+    ring = posed(scene, rotations, centers)
     offset = np.array([0.05, -0.1, share * radius])
-    ring = replace(
-        scene, model_cameras=scene.truth.inverse.transform_camera(local_cameras)
-    )
     result = PositionPriorGeoreferencer(aligner=SimilarityAligner()).georeference(
         CameraPriors(
             ring.model_cameras, measured_antennas(ring, offset), AntennaLeverArm(offset)
@@ -122,6 +131,39 @@ def test_antennas_far_ahead_of_cameras_around_a_point_settle(share: float) -> No
     )
     placed = result.georeference.transform_camera(ring.model_cameras).extrinsic
     np.testing.assert_allclose(placed.camera_center, centers, atol=1e-6)
+
+
+def test_wrong_fixes_do_not_mislead_the_scale_of_a_long_lever_arm() -> None:
+    # The first fits, their antennas misplaced, agree with few and changing fixes, so
+    # their scales do not lie on one line.
+    generator = np.random.default_rng(7)
+    rotations = np.stack(
+        [
+            np.asarray(RotationMatrix.random(generator).value, dtype=np.float64)
+            for _ in range(20)
+        ]
+    )
+    centers = generator.normal(size=(20, 3))
+    direction = np.array([0.3, 0.2, 0.9])
+    offset = direction / np.linalg.norm(direction)
+    scene = posed(ControlScene.generate(), rotations, centers)
+    antennas = centers + offset @ rotations
+    antennas += 0.02 * generator.normal(size=(20, 3))
+    is_wrong = generator.random(20) < 0.2
+    antennas[is_wrong] += 5.0 * generator.normal(size=(np.count_nonzero(is_wrong), 3))
+    priors = PositionPriors(
+        np.arange(20),
+        GeodeticMeasurements(
+            scene.frame.from_local(antennas), np.full(20, 0.02), np.full(20, 0.02)
+        ),
+    )
+    result = PositionPriorGeoreferencer().georeference(
+        CameraPriors(scene.model_cameras, priors, AntennaLeverArm(offset)), scene.frame
+    )
+    assert result.georeference.similarity.scale == pytest.approx(
+        scene.truth.scale, rel=0.02
+    )
+    assert not np.any(result.cameras.is_inlier & is_wrong)
 
 
 def test_wrong_fixes_are_rejected_and_reported() -> None:
