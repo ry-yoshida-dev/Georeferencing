@@ -33,7 +33,7 @@ class AntennaLeverArm:
         (x right, y down, z forward for OpenCV cameras).
     iterations : int, default 10
         Largest number of fits, after a first one on the camera centres, that place
-        the antennas by the latest scale.
+        the antennas by the scale the earlier ones lead to.
     tolerance : float, default 1e-9
         Relative change of the scale at which the fits stop.
 

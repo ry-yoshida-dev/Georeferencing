@@ -1,7 +1,18 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 from array_type import Float64Array
+from camera_parameter import (
+    BatchCameraParameter,
+    CoordinateHandedness,
+    SingleCameraParameter,
+    SingleExtrinsic,
+)
 from geo_coordinate import GeodeticCrs
+from handedness_rotation import SingleHandedRotation
+from multi_view_geometry import SimilarityAligner
+from rotation import RotationMatrices, RotationMatrix
 
 from georeferencing import (
     AntennaLeverArm,
@@ -56,6 +67,61 @@ def test_lever_arm_places_the_antenna_beside_the_camera() -> None:
     np.testing.assert_allclose(
         np.linalg.norm(shift, axis=1), np.linalg.norm(OFFSET), rtol=1e-6
     )
+
+
+@pytest.mark.parametrize("share", [0.1, 0.3, 0.45, -0.6])
+def test_antennas_far_ahead_of_cameras_around_a_point_settle(share: float) -> None:
+    # Antennas ahead of cameras that look at one point shrink their ring, which looks
+    # like another scale; one fit after the other settles as the share to the power.
+    scene = ControlScene.generate()
+    radius = 5.0
+    angles = np.linspace(0.0, 2.0 * np.pi, 12, endpoint=False)
+    zeros = np.zeros(12)
+    sines, cosines = np.sin(angles), np.cos(angles)
+    # Rows: right, down, and forward, toward the axis of the ring.
+    rotations = np.stack(
+        [
+            np.column_stack([-sines, cosines, zeros]),
+            np.column_stack([zeros, zeros, zeros - 1.0]),
+            np.column_stack([-cosines, -sines, zeros]),
+        ],
+        axis=1,
+    )
+    centers = np.column_stack([radius * cosines, radius * sines, 1.0 + cosines**2])
+    intrinsic = scene.model_cameras[0].intrinsic
+    local_cameras = BatchCameraParameter.from_cameras(
+        [
+            SingleCameraParameter(
+                intrinsic=intrinsic,
+                extrinsic=SingleExtrinsic(
+                    rotation=SingleHandedRotation(
+                        rotation=RotationMatrix(value=rotation.reshape(3, 3)),
+                        coordinate_handedness=CoordinateHandedness.RIGHT,
+                    ),
+                    translation=-(rotation @ center.reshape(3)).reshape(3),
+                ),
+            )
+            for rotation, center in zip(
+                np.split(rotations, 12), np.split(centers, 12), strict=True
+            )
+        ],
+        RotationMatrices,
+    )
+    offset = np.array([0.05, -0.1, share * radius])
+    ring = replace(
+        scene, model_cameras=scene.truth.inverse.transform_camera(local_cameras)
+    )
+    result = PositionPriorGeoreferencer(aligner=SimilarityAligner()).georeference(
+        CameraPriors(
+            ring.model_cameras, measured_antennas(ring, offset), AntennaLeverArm(offset)
+        ),
+        scene.frame,
+    )
+    assert result.georeference.similarity.scale == pytest.approx(
+        scene.truth.scale, rel=1e-8
+    )
+    placed = result.georeference.transform_camera(ring.model_cameras).extrinsic
+    np.testing.assert_allclose(placed.camera_center, centers, atol=1e-6)
 
 
 def test_wrong_fixes_are_rejected_and_reported() -> None:

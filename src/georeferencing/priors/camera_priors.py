@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -81,8 +82,11 @@ class CameraPriors[M: CameraModel, S: SingleRotation]:
         Fit the transform into a plane to the antenna positions and other pairs.
 
         Without a lever arm one fit suffices; with one, the first fit uses the camera
-        centres and each further fit the antennas placed by the scale of the last,
-        until the scale settles.
+        centres, the second the antennas placed by its scale, and each further fit
+        the antennas placed by the scale at which the secant through the last two
+        reproduces itself, until the scale settles. Placing them by the latest scale
+        alone would settle slowly, or not at all, for cameras around a point with an
+        offset of a third of their distance to it or more.
 
         Parameters
         ----------
@@ -112,12 +116,24 @@ class CameraPriors[M: CameraModel, S: SingleRotation]:
         result = aligner.align(self._pairs(local.paired_with(centers), fixed))
         if self.lever_arm.is_centered:
             return result
+        # The antennas are linear in the inverse scale, zero for the camera centres.
+        last, inverse = 0.0, 1.0 / result.similarity.scale
+        last_change = inverse
         for _ in range(self.lever_arm.iterations):
-            scale = result.similarity.scale
+            scale = 1.0 / inverse
             antennas = self.lever_arm.antenna_points(extrinsic, scale)
             result = aligner.align(self._pairs(local.paired_with(antennas), fixed))
             if abs(result.similarity.scale - scale) <= self.lever_arm.tolerance * scale:
                 break
+            fitted = 1.0 / result.similarity.scale
+            change = fitted - inverse
+            settled = (
+                inverse - change * (inverse - last) / (change - last_change)
+                if change != last_change
+                else fitted
+            )
+            last, last_change = inverse, change
+            inverse = settled if 0.0 < settled < math.inf else fitted
         return result
 
     def residuals(
