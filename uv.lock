@@ -7,7 +7,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-23T15:00:01.893511Z"
+exclude-newer = "2026-12-23T15:00:04.634004Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -201,7 +201,7 @@ wheels = [
 
 [[package]]
 name = "georeferencing"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "." }
 dependencies = [
     { name = "array-type" },
