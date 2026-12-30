@@ -20,7 +20,7 @@ from geo_coordinate import (
 )
 from handedness_rotation import SingleHandedRotation
 from multi_view_geometry import Similarity
-from rotation import RotationMatrices, RotationMatrix
+from rotation import RotationMatrices, RotationMatrix, RotationVectors
 
 from georeferencing import (
     CameraAngleConvention,
@@ -88,6 +88,42 @@ def test_angles_follow_their_conventions() -> None:
         atol=1e-6,
     )
     np.testing.assert_allclose(poses.positions[:, 2], 0.0, atol=1e-6)
+
+
+def _turns(axis: int, degrees: Float64Array) -> Float64Array:
+    """Return the rotation matrices about one axis, shape (N, 3, 3)."""
+    vectors = np.zeros((len(degrees), 3))
+    vectors[:, axis] = np.radians(degrees)
+    return np.asarray(RotationVectors(value=vectors).rotation_matrix, dtype=np.float64)
+
+
+@pytest.mark.parametrize("middle", [-90.0, 90.0])
+@pytest.mark.parametrize("convention", CameraAngleConvention)
+def test_angles_at_gimbal_lock_describe_the_attitude(
+    convention: CameraAngleConvention, middle: float
+) -> None:
+    """Rounding of a nadir view, or of one along east, does not turn the image."""
+    generator = np.random.default_rng(0)
+    first: Float64Array = generator.uniform(-180.0, 180.0, 200)
+    last: Float64Array = generator.uniform(-180.0, 180.0, 200)
+    order = [0, 1, 2]
+    left, right = np.eye(3), np.diag([1.0, -1.0, -1.0])
+    if convention is CameraAngleConvention.YAW_PITCH_ROLL:
+        order = [2, 1, 0]
+        left = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]])
+        right = np.array([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+
+    def attitudes(angles: Float64Array) -> Float64Array:
+        turns = [_turns(axis, angles[:, index]) for index, axis in enumerate(order)]
+        return left @ turns[0] @ turns[1] @ turns[2] @ right
+
+    rotations = attitudes(np.column_stack([first, np.full(200, middle), last]))
+    # The rounding of a pose that went through another frame.
+    frames = _turns(0, first) @ _turns(1, last)
+    rotations = np.swapaxes(frames, 1, 2) @ (frames @ rotations)
+    angles = convention.angles(rotations)
+    np.testing.assert_allclose(angles[:, 1], middle, atol=1e-9)
+    np.testing.assert_allclose(attitudes(angles), rotations, atol=1e-9)
 
 
 def test_grid_north_turns_by_the_meridian_convergence() -> None:

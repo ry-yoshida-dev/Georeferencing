@@ -13,7 +13,8 @@ _PHOTOGRAMMETRIC: Final = np.diag([1.0, -1.0, -1.0])
 _BODY: Final = np.array([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]])
 # North, east, down in east, north, up.
 _NORTH_EAST_DOWN: Final = np.array([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]])
-# Cosine of a pitch below which yaw and roll turn about one axis.
+# Cosine of the middle angle below which the other two turn about one axis, so that
+# rounding of the rotation would decide how they share the turn.
 _GIMBAL_LOCK: Final = 1e-9
 
 
@@ -27,7 +28,8 @@ class CameraAngleConvention(Enum):
         Photogrammetric angles with ``R = Rx(omega) Ry(phi) Rz(kappa)`` turning image
         axes (x right, y up, z backward) into east, north, and up, as Pix4D and
         Metashape export them; a nadir image with its top to the north has all
-        three zero.
+        three zero. At a phi of ±90, an optical axis along west or east, omega is
+        set to zero and kappa alone turns the image.
     YAW_PITCH_ROLL
         Gimbal angles with ``R = Rz(yaw) Ry(pitch) Rx(roll)`` turning body axes (x
         along the optical axis, y to the right of the image, z to its bottom) into
@@ -68,14 +70,23 @@ class CameraAngleConvention(Enum):
         match self:
             case CameraAngleConvention.OMEGA_PHI_KAPPA:
                 matrices = rotations @ _PHOTOGRAMMETRIC
-                omega = np.arctan2(-matrices[:, 1, 2], matrices[:, 2, 2])
-                phi = np.arcsin(np.clip(matrices[:, 0, 2], -1.0, 1.0))
-                kappa = np.arctan2(-matrices[:, 0, 1], matrices[:, 0, 0])
+                cosine = np.hypot(matrices[:, 0, 0], matrices[:, 0, 1])
+                phi = np.arctan2(matrices[:, 0, 2], cosine)
+                is_locked = cosine < _GIMBAL_LOCK
+                omega = np.where(
+                    is_locked, 0.0, np.arctan2(-matrices[:, 1, 2], matrices[:, 2, 2])
+                )
+                kappa = np.where(
+                    is_locked,
+                    np.arctan2(matrices[:, 1, 0], matrices[:, 1, 1]),
+                    np.arctan2(-matrices[:, 0, 1], matrices[:, 0, 0]),
+                )
                 return np.degrees(np.column_stack([omega, phi, kappa]))
             case CameraAngleConvention.YAW_PITCH_ROLL:
                 matrices = _NORTH_EAST_DOWN @ rotations @ _BODY
-                pitch = np.arcsin(np.clip(-matrices[:, 2, 0], -1.0, 1.0))
-                is_locked = np.cos(pitch) < _GIMBAL_LOCK
+                cosine = np.hypot(matrices[:, 0, 0], matrices[:, 1, 0])
+                pitch = np.arctan2(-matrices[:, 2, 0], cosine)
+                is_locked = cosine < _GIMBAL_LOCK
                 yaw = np.where(
                     is_locked,
                     np.arctan2(-matrices[:, 0, 1], matrices[:, 1, 1]),
